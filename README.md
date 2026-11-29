@@ -20,7 +20,7 @@ Es la forma más simple: no requiere instalar Python ni Node ni crear archivos d
 **Requisitos:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y abierto. En Windows, además, WSL 2 activado (ejecutar `wsl --install` en PowerShell como administrador y reiniciar).
 
 ```bash
-git clone -b AngloElectric-APT https://github.com/Palta2639/Capstone.git
+git clone -b AngloElectric-APT https://github.com/CristopherFigueroa/Capstone.git
 cd Capstone
 docker compose up --build
 ```
