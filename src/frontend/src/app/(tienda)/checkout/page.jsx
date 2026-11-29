@@ -12,7 +12,8 @@ import {
   FiShield, 
   FiArrowLeft,
   FiLock,
-  FiTrash2
+  FiTrash2,
+  FiX
 } from "react-icons/fi";
 import { useCart } from "@/src/context/CartContext";
 import { orderService, userService } from "@/src/services/api";
@@ -51,8 +52,10 @@ export default function CheckoutPage() {
     direccionTributaria: ""
   });
 
-  // Método de pago
+  // Método de pago y aceptación legal
   const [metodoPago, setMetodoPago] = useState("webpay"); // 'webpay' | 'transferencia'
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [modalTerminosAbierto, setModalTerminosAbierto] = useState(false);
 
   // Pre-cargar datos del usuario si está autenticado
   useEffect(() => {
@@ -101,6 +104,11 @@ export default function CheckoutPage() {
 
     if (tipoDocumento === "factura" && (!datosFactura.rutEmpresa || !datosFactura.razonSocial)) {
       setErrorEnvio("Por favor ingresa el RUT de empresa y la Razón Social para la emisión de factura.");
+      return;
+    }
+
+    if (!aceptaTerminos) {
+      setErrorEnvio("Debes leer y aceptar los Términos y Condiciones antes de confirmar el pago.");
       return;
     }
 
@@ -409,58 +417,106 @@ export default function CheckoutPage() {
               <div className="space-y-3">
                 <label
                   onClick={() => setMetodoPago("webpay")}
-                  className={`flex items-center justify-between p-4 rounded-2xl border cursor-pointer transition-all ${
+                  className={`block p-4 rounded-2xl border cursor-pointer transition-all ${
                     metodoPago === "webpay"
                       ? "border-[#00fc82] bg-emerald-50/30 ring-1 ring-[#00fc82]"
                       : "border-gray-200 hover:border-gray-300"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="metodoPago"
-                      checked={metodoPago === "webpay"}
-                      onChange={() => setMetodoPago("webpay")}
-                      className="radio radio-sm radio-success"
-                    />
-                    <div>
-                      <span className="text-xs font-extrabold text-[#0F2547] block">
-                        Webpay Plus / Tarjetas de Débito y Crédito
-                      </span>
-                      <span className="text-[11px] text-gray-500">
-                        Pago inmediato con tarjetas chilenas e internacionales
-                      </span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start sm:items-center gap-3">
+                      <input
+                        type="radio"
+                        name="metodoPago"
+                        checked={metodoPago === "webpay"}
+                        onChange={() => setMetodoPago("webpay")}
+                        className="radio radio-sm radio-success mt-0.5 sm:mt-0"
+                      />
+                      <div>
+                        <span className="text-xs font-extrabold text-[#0F2547] block">
+                          Webpay Plus / Tarjetas de Débito y Crédito
+                        </span>
+                        <span className="text-[11px] text-gray-500">
+                          Pago inmediato con tarjetas chilenas e internacionales
+                        </span>
+                      </div>
                     </div>
+
+                    {/* Badge Webpay Transbank */}
+                    <span className="inline-flex items-center gap-1 self-start sm:self-center px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-extrabold tracking-tight shrink-0">
+                      <span className="text-[#5B2B82]">web</span>
+                      <span className="text-[#E3007E] -ml-1">pay</span>
+                      <span className="text-[9px] font-semibold text-slate-400 border-l border-slate-200 pl-1.5 ml-0.5">Transbank</span>
+                    </span>
                   </div>
-                  <span className="text-xs font-bold text-gray-400">Transbank</span>
+
+                  {/* Íconos de tarjetas aceptadas */}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-slate-100 pl-7">
+                    {/* VISA */}
+                    <span className="inline-flex items-center justify-center h-6 px-2 rounded bg-white border border-slate-200" title="Visa">
+                      <svg viewBox="0 0 48 16" className="h-3 w-auto" aria-label="Visa">
+                        <text x="0" y="13" fill="#1A1F71" fontFamily="Arial, sans-serif" fontWeight="900" fontStyle="italic" fontSize="14">VISA</text>
+                      </svg>
+                    </span>
+                    {/* Mastercard */}
+                    <span className="inline-flex items-center justify-center h-6 px-2 rounded bg-white border border-slate-200" title="Mastercard">
+                      <svg viewBox="0 0 36 22" className="h-4 w-auto" aria-label="Mastercard">
+                        <circle cx="13" cy="11" r="8" fill="#EB001B" />
+                        <circle cx="23" cy="11" r="8" fill="#F79E1B" fillOpacity="0.9" />
+                      </svg>
+                    </span>
+                    {/* Redcompra */}
+                    <span className="inline-flex items-center justify-center h-6 px-2 rounded bg-white border border-slate-200 text-[10px] font-extrabold tracking-tight" title="Redcompra">
+                      <span className="text-[#E30613]">Red</span>
+                      <span className="text-[#0F2547]">compra</span>
+                    </span>
+                    {/* American Express */}
+                    <span className="inline-flex items-center justify-center h-6 px-2 rounded bg-[#006FCF] text-white text-[9px] font-black tracking-wider" title="American Express">
+                      AMEX
+                    </span>
+                    {/* Débito / Prepago */}
+                    <span className="inline-flex items-center justify-center h-6 px-2 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                      Débito · Prepago
+                    </span>
+                  </div>
                 </label>
 
                 <label
                   onClick={() => setMetodoPago("transferencia")}
-                  className={`flex items-center justify-between p-4 rounded-2xl border cursor-pointer transition-all ${
+                  className={`block p-4 rounded-2xl border cursor-pointer transition-all ${
                     metodoPago === "transferencia"
                       ? "border-[#00fc82] bg-emerald-50/30 ring-1 ring-[#00fc82]"
                       : "border-gray-200 hover:border-gray-300"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="metodoPago"
-                      checked={metodoPago === "transferencia"}
-                      onChange={() => setMetodoPago("transferencia")}
-                      className="radio radio-sm radio-success"
-                    />
-                    <div>
-                      <span className="text-xs font-extrabold text-[#0F2547] block">
-                        Transferencia Bancaria Directa
-                      </span>
-                      <span className="text-[11px] text-gray-500">
-                        Cuenta Corriente BCI de Anglo Electric SpA
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start sm:items-center gap-3">
+                      <input
+                        type="radio"
+                        name="metodoPago"
+                        checked={metodoPago === "transferencia"}
+                        onChange={() => setMetodoPago("transferencia")}
+                        className="radio radio-sm radio-success mt-0.5 sm:mt-0"
+                      />
+                      <div>
+                        <span className="text-xs font-extrabold text-[#0F2547] block">
+                          Transferencia Bancaria Directa
+                        </span>
+                        <span className="text-[11px] text-gray-500">
+                          Cuenta Corriente BCI de Anglo Electric SpA
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="inline-flex items-center gap-1.5 self-start sm:self-center shrink-0">
+                      <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-[#0F2547]">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 text-[#00703C]" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M4 10V8l8-4 8 4v2M6 10v8M10 10v8M14 10v8M18 10v8M3 18h18" />
+                        </svg>
+                        <span>BCI · Transferencia</span>
                       </span>
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-gray-400">Manual</span>
                 </label>
               </div>
             </div>
@@ -543,11 +599,37 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
+              {/* Aceptación obligatoria de Términos y Condiciones */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={aceptaTerminos}
+                    onChange={(e) => {
+                      setAceptaTerminos(e.target.checked);
+                      if (e.target.checked && errorEnvio.includes("Términos")) setErrorEnvio("");
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0F2547] focus:ring-[#0F2547] shrink-0 cursor-pointer accent-[#0F2547]"
+                  />
+                  <span className="text-xs text-slate-600 leading-relaxed">
+                    He leído y acepto los{" "}
+                    <button
+                      type="button"
+                      onClick={() => setModalTerminosAbierto(true)}
+                      className="font-bold text-[#0F2547] underline underline-offset-2 hover:text-[#00B4D8] cursor-pointer"
+                    >
+                      Términos y Condiciones
+                    </button>{" "}
+                    de compra, despacho, garantía legal y privacidad de Anglo Electric SpA.
+                  </span>
+                </label>
+              </div>
+
               {/* Botón de confirmación */}
               <button
                 type="submit"
-                disabled={procesando}
-                className="btn w-full bg-[#00fc82] hover:bg-[#00e574] text-[#0F2547] font-black rounded-xl border-none shadow-lg text-sm sm:text-base h-13 tracking-wide gap-2 justify-center"
+                disabled={procesando || !aceptaTerminos}
+                className="btn w-full bg-[#00fc82] hover:bg-[#00e574] disabled:bg-slate-200 disabled:text-slate-400 text-[#0F2547] font-black rounded-xl border-none shadow-lg disabled:shadow-none text-sm sm:text-base h-13 tracking-wide gap-2 justify-center transition-colors"
               >
                 {procesando ? (
                   <span>Conectando de forma segura...</span>
@@ -566,16 +648,119 @@ export default function CheckoutPage() {
                 </form>
               )}
 
-              <div className="text-[11px] text-gray-400 text-center leading-relaxed">
-                Al confirmar la orden aceptas los términos de garantía y certificación técnica de Anglo Electric SpA.
-              </div>
-
             </div>
           </div>
 
         </form>
 
       </div>
+
+      {/* Modal profesional de Términos y Condiciones */}
+      {modalTerminosAbierto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => setModalTerminosAbierto(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-terminos"
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[85dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-[#0A1A33] text-white">
+              <div>
+                <h2 id="titulo-terminos" className="text-base sm:text-lg font-bold">
+                  Términos y Condiciones de Compra
+                </h2>
+                <p className="text-xs text-slate-300">Anglo Electric SpA · Vigencia 2026</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalTerminosAbierto(false)}
+                aria-label="Cerrar términos y condiciones"
+                className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <FiX className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <section className="space-y-1">
+                <h3 className="font-bold text-[#0F2547]">1. Condiciones generales y precios</h3>
+                <p>
+                  Todos los precios publicados en la plataforma están expresados en pesos chilenos (CLP) e incluyen IVA.
+                  La disponibilidad de stock y el precio vigente se confirman al momento de registrar la orden de compra.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-bold text-[#0F2547]">2. Medios de pago y facturación</h3>
+                <p>
+                  Los pagos con tarjeta de débito o crédito se procesan de forma encriptada a través de Webpay Plus
+                  (Transbank). La emisión de boleta o factura electrónica se realiza según los datos tributarios
+                  ingresados por el cliente antes de confirmar la compra.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-bold text-[#0F2547]">3. Despacho y recepción</h3>
+                <p>
+                  El despacho se coordina en la dirección indicada en el formulario de entrega. Es responsabilidad del
+                  cliente verificar que los datos de contacto sean correctos y revisar el estado exterior de los equipos
+                  al momento de la recepción.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-bold text-[#0F2547]">4. Garantía legal y respaldo técnico</h3>
+                <p>
+                  Todos los equipos cuentan con garantía legal conforme a la Ley N° 19.496 sobre Protección de los
+                  Derechos de los Consumidores, además de las garantías propias del fabricante, sujetas a una correcta
+                  manipulación e instalación según normativa eléctrica vigente (SEC).
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-bold text-[#0F2547]">5. Cotizador y visitas técnicas</h3>
+                <p>
+                  Las estimaciones del cotizador solar tienen carácter referencial. La factibilidad definitiva de una
+                  instalación fotovoltaica y su conexión a red se confirman mediante evaluación técnica en terreno.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-bold text-[#0F2547]">6. Privacidad y protección de datos</h3>
+                <p>
+                  Los datos personales recopilados se utilizan exclusivamente para gestionar la compra, facturación,
+                  despacho y soporte postventa, en cumplimiento de la Ley N° 19.628 sobre Protección de la Vida Privada.
+                </p>
+              </section>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 px-5 sm:px-6 py-4 border-t border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setModalTerminosAbierto(false)}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAceptaTerminos(true);
+                  setModalTerminosAbierto(false);
+                  if (errorEnvio.includes("Términos")) setErrorEnvio("");
+                }}
+                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#0F2547] text-white hover:bg-[#1a3865] transition-colors cursor-pointer"
+              >
+                Aceptar términos y continuar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

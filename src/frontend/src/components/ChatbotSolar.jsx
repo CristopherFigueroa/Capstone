@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import api from "@/src/services/api";
 import { mensajeError } from "@/src/utils/solicitudes";
+import { sanitizeText } from "@/src/utils/validations";
 
 export default function ChatbotSolar() {
   const [abierto, setAbierto] = useState(false);
@@ -126,12 +127,12 @@ export default function ChatbotSolar() {
   }
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
       {abierto && (
         <section
           id="chat-asistente-solar"
           aria-label="Chat con el asistente solar"
-          className="w-95 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-xl border border-[#00B4D8]/30 rounded-3xl shadow-[0_20px_50px_rgba(9,32,63,0.35)] mb-4 overflow-hidden flex flex-col transition-all duration-300"
+          className="w-[calc(100vw-2rem)] sm:w-96 max-h-[80dvh] bg-white/95 backdrop-blur-xl border border-[#00B4D8]/30 rounded-2xl sm:rounded-3xl shadow-[0_20px_50px_rgba(9,32,63,0.35)] mb-3 sm:mb-4 overflow-hidden flex flex-col transition-all duration-300"
         >
           {/* Cabecera con el degradado de Anglo Electric */}
           <header className="bg-linear-to-r from-[#09203F] to-[#00B4D8] text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-white/10">
@@ -189,7 +190,7 @@ export default function ChatbotSolar() {
           {/* Historial de mensajes */}
           <div
             ref={contenedorMensajesRef}
-            className="max-h-96 min-h-64 overflow-y-auto p-4 space-y-3.5 bg-slate-50/80"
+            className="max-h-[50dvh] sm:max-h-96 min-h-48 sm:min-h-64 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50/80"
             aria-live="polite"
             aria-busy={ocupado}
           >
@@ -294,7 +295,7 @@ export default function ChatbotSolar() {
               maxLength={2000}
               value={texto}
               disabled={ocupado}
-              onChange={e => setTexto(e.target.value)}
+              onChange={e => setTexto(sanitizeText(e.target.value, 2000))}
               className="border border-gray-200 focus:border-[#00B4D8] focus:outline-none rounded-xl px-3.5 py-2.5 text-sm min-w-0 flex-1 bg-slate-50/70 text-[#0F2547] placeholder:text-gray-400 disabled:bg-gray-100 transition-colors"
               placeholder="Escribe tu consulta solar..."
               autoComplete="off"
@@ -332,9 +333,9 @@ export default function ChatbotSolar() {
         onClick={() => setAbierto(valor => !valor)}
         aria-expanded={abierto}
         aria-controls="chat-asistente-solar"
-        className="group bg-linear-to-r from-[#09203F] to-[#00B4D8] text-white rounded-full pl-3 pr-5 py-2.5 shadow-[0_8px_25px_rgba(9,32,63,0.4)] hover:shadow-[0_0_25px_rgba(0,252,130,0.5)] border border-white/15 hover:border-[#00fc82] flex items-center gap-3 transition-all duration-300 cursor-pointer"
+        className="group bg-[#0A1A33] hover:bg-[#0F2547] text-white rounded-full pl-2.5 pr-5 py-2 shadow-lg border border-white/10 hover:border-[#00fc82] flex items-center gap-3 transition-all duration-200 cursor-pointer"
       >
-        <span className="w-9 h-9 rounded-full bg-[#00fc82] text-[#0F2547] flex items-center justify-center shadow-[0_0_12px_rgba(0,252,130,0.4)] group-hover:scale-105 transition-transform">
+        <span className="w-9 h-9 rounded-full bg-[#00fc82] text-[#0A1A33] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
           {abierto ? (
             <svg
               xmlns="http://www.w3.org/2000/svg"

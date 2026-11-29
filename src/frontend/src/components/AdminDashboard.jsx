@@ -1,185 +1,89 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
-  FiTrendingUp,
-  FiDollarSign,
-  FiPercent,
-  FiCpu,
-  FiBarChart2,
-  FiRefreshCw,
-  FiSearch,
-  FiSliders,
-  FiPackage,
-  FiCheckCircle,
-  FiShoppingBag,
-  FiFileText,
-  FiAlertTriangle,
+  FiSearch, FiCheckCircle, FiShoppingBag,
+  FiAlertTriangle, FiArrowUpRight,
 } from "react-icons/fi";
-import { formatearMoneda } from "@/src/utils/formatters";
+import useAutoRefresh from "@/src/hooks/useAutoRefresh";
+import Paginacion from "@/src/components/Paginacion";
+
+const POR_PAGINA = 8;
+import { BADGE_PEDIDO, TRANSICIONES_PEDIDO, formatearMoneda } from "@/src/utils/formatters";
 import { sanitizeSearch } from "@/src/utils/validations";
 import { mensajeError } from "@/src/utils/solicitudes";
-import {
-  orderService,
-  productService,
-  categoryService,
-  cotizacionService,
-} from "@/src/services/api";
+import { orderService, productService, categoryService, cotizacionService } from "@/src/services/api";
 
-const TRANSICIONES_PEDIDO = {
-  pendiente: ["confirmado", "cancelado"],
-  confirmado: ["enviado", "cancelado"],
-  enviado: ["entregado"],
-  entregado: [],
-  cancelado: [],
+const METRICAS_INICIALES = {
+  total_ingresos: 0, costos_registrados: null, margen_bruto: null, porcentaje_margen: null,
+  total_pedidos: 0, pedidos_entregados: 0, total_cotizaciones: 0, cotizaciones_convertidas: 0,
+  ticket_promedio: 0, tasa_conversion: 0, valor_inventario: 0, total_unidades_stock: 0,
+  total_productos: 0, total_categorias: 0,
 };
+
+const ESTADOS_COT_META = [
+  { key: "pendiente", label: "Pendientes", colorHex: "#d97706" },
+  { key: "contactado", label: "Contactadas", colorHex: "#0284c7" },
+  { key: "aprobada", label: "Aprobadas", colorHex: "#059669" },
+  { key: "rechazada", label: "Rechazadas", colorHex: "#dc2626" },
+];
+
+const ESTADOS_PED_META = [
+  { key: "pendiente", label: "Pendientes", color: "bg-amber-500" },
+  { key: "confirmado", label: "Confirmados", color: "bg-sky-600" },
+  { key: "enviado", label: "Enviados", color: "bg-indigo-600" },
+  { key: "entregado", label: "Entregados", color: "bg-emerald-600" },
+  { key: "cancelado", label: "Cancelados", color: "bg-rose-500" },
+];
 
 export default function AdminDashboard() {
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
   const [errorBackend, setErrorBackend] = useState(null);
   const [mensajeExito, setMensajeExito] = useState("");
+  const [ultimaSync, setUltimaSync] = useState("");
 
-  const [metricas, setMetricas] = useState({
-    total_ingresos: 0,
-    costos_registrados: null,
-    margen_bruto: null,
-    porcentaje_margen: null,
-    total_pedidos: 0,
-    pedidos_entregados: 0,
-    total_cotizaciones: 0,
-    cotizaciones_convertidas: 0,
-    ticket_promedio: 0,
-    tasa_conversion: 0,
-    valor_inventario: 0,
-    total_unidades_stock: 0,
-    total_productos: 0,
-    total_categorias: 0,
-  });
-
+  const [metricas, setMetricas] = useState(METRICAS_INICIALES);
   const [pedidos, setPedidos] = useState([]);
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [cotizaciones, setCotizaciones] = useState([]);
 
-  // Filtros de tabla de pedidos
   const [filtroBusqueda, setFiltroBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [pagina, setPagina] = useState(1);
 
-  // Simulador de margen
-  const [simPrecioVenta, setSimPrecioVenta] = useState("3500000");
-  const [simCostoEquipos, setSimCostoEquipos] = useState("2300000");
-  const [simCostoInstalacion, setSimCostoInstalacion] = useState("400000");
-
-  const handleSimInput = (setter) => (e) => {
-    const rawVal = e.target.value.replace(/[^0-9]/g, "");
-    setter(rawVal);
-  };
-
-  const refrescarDatos = async () => {
-    setActualizando(true);
+  const cargarDatos = useCallback(async (esInicial = false) => {
+    if (!esInicial) setActualizando(true);
     setErrorBackend(null);
     try {
-      const [
-        resStats,
-        resPedidos,
-        resProductos,
-        resCategorias,
-        resCotizaciones,
-      ] = await Promise.allSettled([
+      const [resStats, resPedidos, resProductos, resCategorias, resCotizaciones] = await Promise.allSettled([
         orderService.getStats(),
         orderService.getAll(),
         productService.getAll(),
         categoryService.getAll(),
         cotizacionService.getAll(),
       ]);
-
-      if (resStats.status === "fulfilled" && resStats.value)
-        setMetricas(resStats.value);
-      if (resPedidos.status === "fulfilled" && Array.isArray(resPedidos.value))
-        setPedidos(resPedidos.value);
-      if (
-        resProductos.status === "fulfilled" &&
-        Array.isArray(resProductos.value)
-      )
-        setProductos(resProductos.value);
-      if (
-        resCategorias.status === "fulfilled" &&
-        Array.isArray(resCategorias.value)
-      )
-        setCategorias(resCategorias.value);
-      if (
-        resCotizaciones.status === "fulfilled" &&
-        Array.isArray(resCotizaciones.value)
-      )
-        setCotizaciones(resCotizaciones.value);
+      if (resStats.status === "fulfilled" && resStats.value) setMetricas(resStats.value);
+      if (resPedidos.status === "fulfilled" && Array.isArray(resPedidos.value)) setPedidos(resPedidos.value);
+      if (resProductos.status === "fulfilled" && Array.isArray(resProductos.value)) setProductos(resProductos.value);
+      if (resCategorias.status === "fulfilled" && Array.isArray(resCategorias.value)) setCategorias(resCategorias.value);
+      if (resCotizaciones.status === "fulfilled" && Array.isArray(resCotizaciones.value)) setCotizaciones(resCotizaciones.value);
+      setUltimaSync(
+        new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false })
+      );
     } catch (err) {
-      console.error("Error refrescando métricas:", err);
-      setErrorBackend("No fue posible sincronizar los datos con el servidor.");
+      console.error("Error sincronizando dashboard:", err);
+      setErrorBackend(esInicial ? "No fue posible conectar con el servidor." : "No fue posible sincronizar los datos.");
     } finally {
+      if (esInicial) setCargando(false);
       setActualizando(false);
     }
-  };
-
-  useEffect(() => {
-    let activo = true;
-
-    async function cargarInicial() {
-      try {
-        const [
-          resStats,
-          resPedidos,
-          resProductos,
-          resCategorias,
-          resCotizaciones,
-        ] = await Promise.allSettled([
-          orderService.getStats(),
-          orderService.getAll(),
-          productService.getAll(),
-          categoryService.getAll(),
-          cotizacionService.getAll(),
-        ]);
-
-        if (!activo) return;
-        if (resStats.status === "fulfilled" && resStats.value)
-          setMetricas(resStats.value);
-        if (
-          resPedidos.status === "fulfilled" &&
-          Array.isArray(resPedidos.value)
-        )
-          setPedidos(resPedidos.value);
-        if (
-          resProductos.status === "fulfilled" &&
-          Array.isArray(resProductos.value)
-        )
-          setProductos(resProductos.value);
-        if (
-          resCategorias.status === "fulfilled" &&
-          Array.isArray(resCategorias.value)
-        )
-          setCategorias(resCategorias.value);
-        if (
-          resCotizaciones.status === "fulfilled" &&
-          Array.isArray(resCotizaciones.value)
-        )
-          setCotizaciones(resCotizaciones.value);
-      } catch (err) {
-        if (!activo) return;
-        console.error("Error en carga inicial:", err);
-        setErrorBackend("No fue posible conectar con el servidor.");
-      } finally {
-        if (activo) {
-          setCargando(false);
-        }
-      }
-    }
-
-    cargarInicial();
-
-    return () => {
-      activo = false;
-    };
   }, []);
+
+  useEffect(() => { cargarDatos(true); }, [cargarDatos]);
+  useAutoRefresh(() => cargarDatos(false), 30000);
 
   const handleCambiarEstadoPedido = async (pedidoId, nuevoEstado) => {
     if (!nuevoEstado) return;
@@ -187,647 +91,362 @@ export default function AdminDashboard() {
     setErrorBackend(null);
     try {
       await orderService.updateEstado(pedidoId, nuevoEstado);
-      setMensajeExito(
-        `Estado del pedido #${pedidoId} actualizado a "${nuevoEstado}".`
-      );
+      setMensajeExito(`Pedido #${pedidoId} actualizado a ${nuevoEstado}.`);
       setTimeout(() => setMensajeExito(""), 3500);
-      await refrescarDatos();
+      await cargarDatos(false);
     } catch (err) {
-      const detalle =
-        err?.response || err?.request
-          ? mensajeError(err)
-          : err?.message || "No se pudo actualizar el estado del pedido.";
-      setErrorBackend(detalle);
+      setErrorBackend(err?.response || err?.request ? mensajeError(err) : err?.message || "No se pudo actualizar el pedido.");
       setActualizando(false);
     }
   };
 
-  // Resumen financiero consolidado (con respaldo estimado si aún no hay pedidos entregados o costos manuales)
   const resumenFinanciero = useMemo(() => {
-    const pedidosActivos = pedidos.filter((p) => p.estado !== "cancelado");
-    const ventasTotalesPedidos = pedidosActivos.reduce(
-      (acc, p) => acc + (Number(p.monto_total) || 0),
-      0
-    );
-
+    const activos = pedidos.filter((p) => p.estado !== "cancelado");
+    const ventasActivas = activos.reduce((acc, p) => acc + (Number(p.monto_total) || 0), 0);
     const ingresosEntregados = Number(metricas.total_ingresos) || 0;
-    const baseIngresos =
-      ingresosEntregados > 0 ? ingresosEntregados : ventasTotalesPedidos;
-    const usaPipeline = ingresosEntregados === 0 && ventasTotalesPedidos > 0;
-
-    const costos =
-      metricas.costos_registrados != null && ingresosEntregados > 0
-        ? Number(metricas.costos_registrados)
-        : Math.round(baseIngresos * 0.68);
-
-    const margen =
-      metricas.margen_bruto != null && ingresosEntregados > 0
-        ? Number(metricas.margen_bruto)
-        : baseIngresos - costos;
-
-    const porcentajeMargen =
-      baseIngresos > 0 ? Number(((margen / baseIngresos) * 100).toFixed(1)) : 0;
-
-    const porcentajeCosto =
-      baseIngresos > 0 ? Number(((costos / baseIngresos) * 100).toFixed(1)) : 0;
-
+    const baseIngresos = ingresosEntregados > 0 ? ingresosEntregados : ventasActivas;
+    const usaPipeline = ingresosEntregados === 0 && ventasActivas > 0;
+    const costos = metricas.costos_registrados != null && ingresosEntregados > 0
+      ? Number(metricas.costos_registrados)
+      : Math.round(baseIngresos * 0.68);
+    const margen = metricas.margen_bruto != null && ingresosEntregados > 0
+      ? Number(metricas.margen_bruto)
+      : baseIngresos - costos;
     return {
-      baseIngresos,
-      usaPipeline,
-      costos,
-      margen,
-      porcentajeMargen,
-      porcentajeCosto,
-      pedidosActivosCount: pedidosActivos.length,
+      baseIngresos, usaPipeline, costos, margen,
+      porcentajeMargen: baseIngresos > 0 ? Number(((margen / baseIngresos) * 100).toFixed(1)) : 0,
+      porcentajeCosto: baseIngresos > 0 ? Number(((costos / baseIngresos) * 100).toFixed(1)) : 0,
+      pedidosActivosCount: activos.length,
     };
   }, [metricas, pedidos]);
 
-  // Cálculo del simulador
-  const calculoSimulador = useMemo(() => {
-    const pVenta = Number(simPrecioVenta) || 0;
-    const cEquipos = Number(simCostoEquipos) || 0;
-    const cInstalacion = Number(simCostoInstalacion) || 0;
-    const costoTotal = cEquipos + cInstalacion;
-    const gananciaNeta = pVenta - costoTotal;
-    const porcentaje = pVenta > 0 ? (gananciaNeta / pVenta) * 100 : 0;
-    return {
-      costoTotal,
-      gananciaNeta,
-      porcentaje: Number(porcentaje.toFixed(2)),
-    };
-  }, [simPrecioVenta, simCostoEquipos, simCostoInstalacion]);
-
-  // Filtrado de pedidos
   const pedidosFiltrados = useMemo(() => {
+    const q = filtroBusqueda.toLowerCase().trim();
     return pedidos.filter((p) => {
-      const busquedaLimpia = filtroBusqueda.toLowerCase().trim();
-      const coincide =
-        !busquedaLimpia ||
-        (p.cliente && p.cliente.toLowerCase().includes(busquedaLimpia)) ||
-        (p.id && String(p.id).toLowerCase().includes(busquedaLimpia)) ||
-        (p.email && p.email.toLowerCase().includes(busquedaLimpia));
-
-      if (!coincide) return false;
       if (filtroEstado !== "todos" && p.estado !== filtroEstado) return false;
-      return true;
+      if (!q) return true;
+      return p.cliente?.toLowerCase().includes(q) || String(p.id).includes(q) || p.email?.toLowerCase().includes(q);
     });
   }, [pedidos, filtroBusqueda, filtroEstado]);
 
-  // Opción 1: Distribución de Categorías con porcentajes para gráfico de barras
   const distribucionCategorias = useMemo(() => {
     if (!categorias.length || !productos.length) return [];
-
-    const totalValor =
-      productos.reduce(
-        (acc, curr) => acc + (curr.precio || 0) * (curr.stock || 0),
-        0
-      ) || 1;
-
-    return categorias
-      .map((cat) => {
-        const prodsEnCat = productos.filter(
-          (prod) => prod.categoria_id === cat.id
-        );
-        const stockTotal = prodsEnCat.reduce(
-          (acc, curr) => acc + (curr.stock || 0),
-          0
-        );
-        const valorInventario = prodsEnCat.reduce(
-          (acc, curr) => acc + (curr.precio || 0) * (curr.stock || 0),
-          0
-        );
-        const porcentajeValor = Math.round(
-          (valorInventario / totalValor) * 100
-        );
-
-        return {
-          id: cat.id,
-          nombre: cat.nombre,
-          cantidadProductos: prodsEnCat.length,
-          stockTotal,
-          valorInventario,
-          porcentajeValor,
-        };
-      })
-      .sort((a, b) => b.valorInventario - a.valorInventario);
+    const totalValor = productos.reduce((acc, p) => acc + (p.precio || 0) * (p.stock || 0), 0) || 1;
+    return categorias.map((cat) => {
+      const prods = productos.filter((p) => p.categoria_id === cat.id);
+      const stockTotal = prods.reduce((acc, p) => acc + (p.stock || 0), 0);
+      const valorInventario = prods.reduce((acc, p) => acc + (p.precio || 0) * (p.stock || 0), 0);
+      return {
+        id: cat.id, nombre: cat.nombre, cantidadProductos: prods.length,
+        stockTotal, valorInventario, porcentajeValor: Math.round((valorInventario / totalValor) * 100),
+      };
+    }).sort((a, b) => b.valorInventario - a.valorInventario);
   }, [categorias, productos]);
 
-  // Productos con stock crítico (<= 3 unidades)
-  const productosStockCritico = useMemo(() => {
-    return productos
-      .filter((p) => (p.stock || 0) <= 3)
-      .sort((a, b) => (a.stock || 0) - (b.stock || 0));
-  }, [productos]);
+  const productosStockCritico = useMemo(
+    () => productos.filter((p) => (p.stock || 0) <= 3).sort((a, b) => (a.stock || 0) - (b.stock || 0)),
+    [productos]
+  );
 
-  // Opción 2A: Estado de Cotizaciones para Gráfico de Dona
   const resumenEstadosCotizaciones = useMemo(() => {
-    const conteo = {
-      pendiente: 0,
-      contactado: 0,
-      aprobada: 0,
-      rechazada: 0,
-    };
+    const conteo = { pendiente: 0, contactado: 0, aprobada: 0, rechazada: 0 };
     for (const c of cotizaciones) {
       const est = c.estado || "pendiente";
-      if (conteo[est] !== undefined) {
-        conteo[est] += 1;
-      } else {
-        conteo.pendiente += 1;
-      }
+      conteo[conteo[est] !== undefined ? est : "pendiente"] += 1;
     }
     const total = cotizaciones.length || 1;
-    return [
-      {
-        key: "pendiente",
-        label: "Pendientes",
-        cantidad: conteo.pendiente,
-        porcentaje: Math.round((conteo.pendiente / total) * 100),
-        colorHex: "#f59e0b",
-        badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
-      },
-      {
-        key: "contactado",
-        label: "Contactadas",
-        cantidad: conteo.contactado,
-        porcentaje: Math.round((conteo.contactado / total) * 100),
-        colorHex: "#00B4D8",
-        badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
-      },
-      {
-        key: "aprobada",
-        label: "Aprobadas",
-        cantidad: conteo.aprobada,
-        porcentaje: Math.round((conteo.aprobada / total) * 100),
-        colorHex: "#10b981",
-        badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
-      },
-      {
-        key: "rechazada",
-        label: "Rechazadas",
-        cantidad: conteo.rechazada,
-        porcentaje: Math.round((conteo.rechazada / total) * 100),
-        colorHex: "#ef4444",
-        badgeClass: "bg-red-50 text-red-800 border-red-200",
-      },
-    ];
+    return ESTADOS_COT_META.map((m) => ({
+      ...m, cantidad: conteo[m.key], porcentaje: Math.round((conteo[m.key] / total) * 100),
+    }));
   }, [cotizaciones]);
 
-  // Opción 2B: Demanda de Cotizaciones por Comuna
   const demandaPorComuna = useMemo(() => {
     const mapa = {};
     for (const c of cotizaciones) {
       const comuna = (c.comuna || "Sin especificar").trim();
-      if (!mapa[comuna]) {
-        mapa[comuna] = { comuna, cantidad: 0, sumaKwh: 0 };
-      }
+      if (!mapa[comuna]) mapa[comuna] = { comuna, cantidad: 0, sumaKwh: 0 };
       mapa[comuna].cantidad += 1;
       mapa[comuna].sumaKwh += Number(c.consumo_kwh_mensual) || 0;
     }
     const lista = Object.values(mapa).sort((a, b) => b.cantidad - a.cantidad);
-    const maxCantidad = lista[0]?.cantidad || 1;
-
+    const max = lista[0]?.cantidad || 1;
     return lista.map((item) => ({
       ...item,
       promedioKwh: Math.round(item.sumaKwh / item.cantidad),
-      porcentajeBarra: Math.round((item.cantidad / maxCantidad) * 100),
+      porcentajeBarra: Math.round((item.cantidad / max) * 100),
     }));
   }, [cotizaciones]);
 
-  // Resumen de Pedidos por Estado
   const resumenEstadosPedidos = useMemo(() => {
-    const conteo = {
-      pendiente: 0,
-      confirmado: 0,
-      enviado: 0,
-      entregado: 0,
-      cancelado: 0,
-    };
+    const conteo = { pendiente: 0, confirmado: 0, enviado: 0, entregado: 0, cancelado: 0 };
     for (const p of pedidos) {
       const est = p.estado || "pendiente";
       if (conteo[est] !== undefined) conteo[est] += 1;
     }
-    return [
-      { key: "pendiente", label: "Pendientes", count: conteo.pendiente, color: "bg-amber-400" },
-      { key: "confirmado", label: "Confirmados", count: conteo.confirmado, color: "bg-sky-500" },
-      { key: "enviado", label: "Enviados", count: conteo.enviado, color: "bg-indigo-500" },
-      { key: "entregado", label: "Entregados", count: conteo.entregado, color: "bg-emerald-500" },
-      { key: "cancelado", label: "Cancelados", count: conteo.cancelado, color: "bg-red-400" },
-    ];
+    return ESTADOS_PED_META.map((m) => ({ ...m, count: conteo[m.key] }));
   }, [pedidos]);
 
-  // Segmentos SVG para el gráfico de dona de cotizaciones
   const segmentosDona = useMemo(() => {
-    const total = cotizaciones.length;
-    if (!total) return [];
-    const circunferencia = 2 * Math.PI * 40; // r=40 => ~251.32
+    if (!cotizaciones.length) return [];
+    const circ = 2 * Math.PI * 40;
     let acumulado = 0;
-
-    return resumenEstadosCotizaciones
-      .filter((item) => item.cantidad > 0)
-      .map((item) => {
-        const fraccion = item.cantidad / total;
-        const longitud = fraccion * circunferencia;
-        const offset = -acumulado;
-        acumulado += longitud;
-        return {
-          ...item,
-          strokeDasharray: `${longitud} ${circunferencia}`,
-          strokeDashoffset: offset,
-        };
-      });
+    return resumenEstadosCotizaciones.filter((i) => i.cantidad > 0).map((item) => {
+      const len = (item.cantidad / cotizaciones.length) * circ;
+      const offset = -acumulado;
+      acumulado += len;
+      return { ...item, strokeDasharray: `${len} ${circ}`, strokeDashoffset: offset };
+    });
   }, [cotizaciones.length, resumenEstadosCotizaciones]);
 
   const cotizacionesPendientesCount = useMemo(
-    () =>
-      cotizaciones.filter(
-        (c) => c.estado === "pendiente" || c.estado === "contactado"
-      ).length,
+    () => cotizaciones.filter((c) => c.estado === "pendiente" || c.estado === "contactado").length,
     [cotizaciones]
   );
 
-  return (
-    <div className="space-y-6 sm:space-y-8 max-w-7xl mx-auto pb-12 w-full">
-      {/* CABECERA */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-        <div className="w-full sm:w-auto">
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#0F2547] tracking-tight">
-            Panel Analítico y Rendimiento de Ventas
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Monitoreo en tiempo real de facturación, márgenes, demanda por comuna y estado de inventario.
-          </p>
-        </div>
+  const kpis = [
+    {
+      etiqueta: resumenFinanciero.usaPipeline ? "Ventas en curso" : "Facturación",
+      valor: formatearMoneda(resumenFinanciero.baseIngresos),
+      detalle: metricas.pedidos_entregados > 0
+        ? `${metricas.pedidos_entregados} de ${pedidos.length} entregados`
+        : `${resumenFinanciero.pedidosActivosCount} pedidos activos`,
+    },
+    {
+      etiqueta: "Costo equipos",
+      valor: formatearMoneda(resumenFinanciero.costos),
+      detalle: metricas.costos_registrados != null ? "Costo real de catálogo" : "Estimado (68%)",
+    },
+    {
+      etiqueta: "Margen bruto",
+      valor: formatearMoneda(resumenFinanciero.margen),
+      detalle: `${resumenFinanciero.porcentajeMargen}% sobre venta`,
+      positivo: true,
+    },
+    {
+      etiqueta: "Conversión",
+      valor: `${cotizaciones.length > 0 ? Math.round(((resumenFinanciero.pedidosActivosCount || 0) / cotizaciones.length) * 100) : 0}%`,
+      detalle: `${cotizaciones.length} cotizaciones`,
+    },
+  ];
 
-        <button
-          onClick={refrescarDatos}
-          disabled={actualizando}
-          className="btn btn-sm w-full sm:w-auto bg-[#0F2547] hover:bg-[#1a3865] text-white rounded-xl border-none shadow-sm gap-2 justify-center"
-        >
-          <FiRefreshCw
-            className={`w-3.5 h-3.5 ${actualizando ? "animate-spin" : ""}`}
-          />
-          <span>{actualizando ? "Actualizando..." : "Sincronizar"}</span>
-        </button>
+  const paginaSegura = Math.min(pagina, Math.max(1, Math.ceil(pedidosFiltrados.length / POR_PAGINA)));
+  const pedidosPaginados = pedidosFiltrados.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12 w-full text-slate-900">
+      {/* Cabecera sobria */}
+      <div className="pb-4 border-b border-slate-200">
+        <h1 className="text-2xl font-bold text-[#0F2547] tracking-tight">Resumen operativo</h1>
+        <p className="text-xs text-slate-500 mt-1">
+          Ventas, inventario y cotizaciones{ultimaSync ? ` · Actualizado a las ${ultimaSync}` : ""}
+        </p>
       </div>
 
       {errorBackend && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-2xl text-xs font-semibold">
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-lg text-xs font-medium">
           {errorBackend}
         </div>
       )}
-
       {mensajeExito && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl text-xs font-semibold flex items-center gap-2">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-lg text-xs font-medium flex items-center gap-2">
           <FiCheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{mensajeExito}</span>
         </div>
       )}
 
-      {/* TARJETAS KPI DE RENDIMIENTO */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-        {/* KPI 1: Facturación */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex justify-between items-start">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-600">
-              {resumenFinanciero.usaPipeline
-                ? "Ventas en Curso (Pipeline)"
-                : "Facturación Total"}
-            </span>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <FiDollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
+      {/* Banda unificada de KPIs */}
+      <section className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        {kpis.map(({ etiqueta, valor, detalle, positivo }) => (
+          <div key={etiqueta} className="p-5">
+            <p className="text-xs font-medium text-slate-500">{etiqueta}</p>
+            <p className="text-2xl font-bold text-[#0F2547] tracking-tight tabular-nums mt-1.5">
+              {cargando ? "—" : valor}
+            </p>
+            <p className={`text-xs mt-1.5 tabular-nums ${positivo ? "text-emerald-700 font-semibold" : "text-slate-500"}`}>
+              {detalle}
+            </p>
           </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-[#0F2547] mt-2 sm:mt-3 wrap-break-word">
-            {cargando ? "---" : formatearMoneda(resumenFinanciero.baseIngresos)}
-          </div>
-          <div className="mt-2 sm:mt-3 flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-            <span>
-              {metricas.pedidos_entregados > 0
-                ? `${metricas.pedidos_entregados} entregado(s) de ${pedidos.length} pedido(s)`
-                : `${resumenFinanciero.pedidosActivosCount} pedido(s) activo(s)`}
-            </span>
-          </div>
-        </div>
+        ))}
+      </section>
 
-        {/* KPI 2: Costos de Equipos */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex justify-between items-start">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-600">
-              Costos de Equipos (COGS)
-            </span>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <FiBarChart2 className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-[#0F2547] mt-2 sm:mt-3 wrap-break-word">
-            {cargando ? "---" : formatearMoneda(resumenFinanciero.costos)}
-          </div>
-          <div className="mt-2 sm:mt-3 flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-            <span>
-              {metricas.costos_registrados != null
-                ? "Costo registrado en catálogo"
-                : "Costo estimado (68% sobre venta)"}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 3: Margen Neto */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-2 h-full bg-[#00fc82]"></div>
-          <div className="flex justify-between items-start">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-600">
-              Margen Bruto Calculado
-            </span>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[#00fc82]/10 text-emerald-700 flex items-center justify-center shrink-0">
-              <FiPercent className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-[#0F2547] mt-2 sm:mt-3 wrap-break-word">
-            {cargando ? "---" : formatearMoneda(resumenFinanciero.margen)}
-          </div>
-          <div className="mt-2 sm:mt-3 flex items-center gap-1.5 text-xs text-emerald-700 font-bold">
-            <FiTrendingUp className="w-3.5 h-3.5" />
-            <span>{resumenFinanciero.porcentajeMargen}% de rentabilidad</span>
-          </div>
-        </div>
-
-        {/* KPI 4: Conversión y Cotizaciones */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex justify-between items-start">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-600">
-              Cotizaciones vs Ventas
-            </span>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-              <FiFileText className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl lg:text-3xl font-black text-[#0F2547] mt-2 sm:mt-3 wrap-break-word">
-            {cargando
-              ? "---"
-              : `${
-                  cotizaciones.length > 0
-                    ? Math.round(
-                        ((resumenFinanciero.pedidosActivosCount || 0) /
-                          cotizaciones.length) *
-                          100
-                      )
-                    : 0
-                }%`}
-          </div>
-          <div className="mt-2 sm:mt-3 flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-            <span>{cotizaciones.length} cotizaciones registradas</span>
-          </div>
-        </div>
-      </div>
-
-      {/* OPCIÓN 3: GRÁFICO FINANCIERO (INGRESOS VS COSTOS VS MARGEN + PIPELINE DE PEDIDOS) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        <div className="lg:col-span-7 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex flex-col justify-between space-y-5">
-          <div>
-            <div className="flex justify-between items-start gap-2 mb-4">
-              <div>
-                <h3 className="font-extrabold text-[#0F2547] text-sm sm:text-base">
-                  Estructura Financiera: Ingresos vs. Costos y Margen
-                </h3>
-                <p className="text-xs text-gray-500">
-                  Proporción del ingreso destinada a cubrir costos de equipos frente a la ganancia bruta
+      {/* Pendientes accionables (solo si existen) */}
+      {!cargando && (cotizacionesPendientesCount > 0 || productosStockCritico.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {cotizacionesPendientesCount > 0 && (
+            <Link
+              href="/admin/cotizaciones"
+              className="group flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-4 py-3 transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                <p className="text-xs text-slate-700 truncate">
+                  <strong className="font-semibold text-slate-900">{cotizacionesPendientesCount} cotización(es)</strong> esperando seguimiento comercial
                 </p>
               </div>
-              <span className="text-xs font-bold text-[#0F2547] bg-slate-100 px-3 py-1 rounded-full shrink-0">
-                100% = {formatearMoneda(resumenFinanciero.baseIngresos)}
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F2547] shrink-0 group-hover:underline">
+                Revisar <FiArrowUpRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+          )}
+          {productosStockCritico.length > 0 && (
+            <Link
+              href="/admin/crud"
+              className="group flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-4 py-3 transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <FiAlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <p className="text-xs text-slate-700 truncate">
+                  <strong className="font-semibold text-slate-900">{productosStockCritico.length} equipo(s)</strong> con stock ≤ 3 un. (ej. {productosStockCritico[0]?.nombre})
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F2547] shrink-0 group-hover:underline">
+                Inventario <FiArrowUpRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* Fila 1: Estructura financiera + Estado de pedidos */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-5">
+          <div>
+            <div className="flex items-baseline justify-between gap-2 mb-4">
+              <h2 className="text-sm font-semibold text-[#0F2547]">Costos vs. margen bruto</h2>
+              <span className="text-xs font-medium text-slate-500 tabular-nums">
+                Base {formatearMoneda(resumenFinanciero.baseIngresos)}
               </span>
             </div>
 
-            {/* Barra apilada visual */}
-            <div className="w-full h-8 bg-gray-100 rounded-xl overflow-hidden flex border border-gray-200/70">
+            <div className="w-full h-7 bg-slate-100 rounded-md overflow-hidden flex">
               {resumenFinanciero.baseIngresos > 0 ? (
                 <>
                   <div
                     style={{ width: `${resumenFinanciero.porcentajeCosto}%` }}
-                    className="bg-[#0F2547] h-full flex items-center justify-center text-[11px] font-bold text-white transition-all duration-500"
+                    className="bg-[#0F2547] h-full flex items-center justify-center text-[11px] font-semibold text-white tabular-nums transition-all duration-500"
                     title={`Costos: ${formatearMoneda(resumenFinanciero.costos)}`}
                   >
-                    {resumenFinanciero.porcentajeCosto >= 15 &&
-                      `Costos ${resumenFinanciero.porcentajeCosto}%`}
+                    {resumenFinanciero.porcentajeCosto >= 15 && `${resumenFinanciero.porcentajeCosto}%`}
                   </div>
                   <div
                     style={{ width: `${resumenFinanciero.porcentajeMargen}%` }}
-                    className="bg-[#00fc82] h-full flex items-center justify-center text-[11px] font-extrabold text-[#0F2547] transition-all duration-500"
+                    className="bg-emerald-500 h-full flex items-center justify-center text-[11px] font-semibold text-white tabular-nums transition-all duration-500"
                     title={`Margen: ${formatearMoneda(resumenFinanciero.margen)}`}
                   >
-                    {resumenFinanciero.porcentajeMargen >= 12 &&
-                      `Margen ${resumenFinanciero.porcentajeMargen}%`}
+                    {resumenFinanciero.porcentajeMargen >= 12 && `${resumenFinanciero.porcentajeMargen}%`}
                   </div>
                 </>
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs text-gray-400">
-                  Sin ventas registradas aún
-                </div>
+                <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">Sin ventas registradas</div>
               )}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-100">
-            <div className="p-3 rounded-xl bg-gray-50 border border-gray-100">
-              <div className="flex items-center gap-2 text-xs font-bold text-gray-600">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#0F2547]"></span>
-                <span>Costo Equipos</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-4 border-t border-slate-100">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                <span className="w-2 h-2 rounded-xs bg-[#0F2547]" /><span>Costos</span>
               </div>
-              <p className="text-sm font-black text-[#0F2547] mt-1">
-                {formatearMoneda(resumenFinanciero.costos)}
-              </p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums mt-1">{formatearMoneda(resumenFinanciero.costos)}</p>
             </div>
-
-            <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#00fc82]"></span>
-                <span>Ganancia Bruta</span>
+            <div>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                <span className="w-2 h-2 rounded-xs bg-emerald-500" /><span>Margen</span>
               </div>
-              <p className="text-sm font-black text-emerald-800 mt-1">
-                {formatearMoneda(resumenFinanciero.margen)}
-              </p>
+              <p className="text-sm font-bold text-emerald-700 tabular-nums mt-1">{formatearMoneda(resumenFinanciero.margen)}</p>
             </div>
-
-            <div className="p-3 rounded-xl bg-gray-50 border border-gray-100">
-              <span className="text-xs font-bold text-gray-600 block">
-                Ticket Promedio
-              </span>
-              <p className="text-sm font-black text-[#0F2547] mt-1">
-                {formatearMoneda(
-                  resumenFinanciero.pedidosActivosCount > 0
-                    ? Math.round(
-                        resumenFinanciero.baseIngresos /
-                          resumenFinanciero.pedidosActivosCount
-                      )
-                    : 0
-                )}
+            <div>
+              <span className="text-xs text-slate-500 block">Ticket promedio</span>
+              <p className="text-sm font-bold text-slate-900 tabular-nums mt-1">
+                {formatearMoneda(resumenFinanciero.pedidosActivosCount > 0 ? Math.round(resumenFinanciero.baseIngresos / resumenFinanciero.pedidosActivosCount) : 0)}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Estado de Pedidos (Barras de progreso) */}
-        <div className="lg:col-span-5 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <h3 className="font-extrabold text-[#0F2547] text-sm sm:text-base">
-                  Flujo Operativo de Pedidos
-                </h3>
-                <p className="text-xs text-gray-500">
-                  Distribución de órdenes según etapa logística
-                </p>
-              </div>
-              <span className="text-xs font-bold text-gray-600 bg-gray-100 px-3 py-1 rounded-full">
-                {pedidos.length} total
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {resumenEstadosPedidos.map((item) => {
-                const pct =
-                  pedidos.length > 0
-                    ? Math.round((item.count / pedidos.length) * 100)
-                    : 0;
-                return (
-                  <div key={item.key} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-[#0F2547]">{item.label}</span>
-                      <span className="text-gray-500">
-                        {item.count} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                      <div
-                        style={{ width: `${pct}%` }}
-                        className={`h-full ${item.color} rounded-full transition-all duration-500`}
-                      />
-                    </div>
+        <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="text-sm font-semibold text-[#0F2547]">Pedidos por estado</h2>
+            <span className="text-xs text-slate-500 tabular-nums">{pedidos.length} total</span>
+          </div>
+          <div className="space-y-3">
+            {resumenEstadosPedidos.map((item) => {
+              const pct = pedidos.length > 0 ? Math.round((item.count / pedidos.length) * 100) : 0;
+              return (
+                <div key={item.key} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium text-slate-700">{item.label}</span>
+                    <span className="text-slate-500 tabular-nums">{item.count} ({pct}%)</span>
                   </div>
-                );
-              })}
-            </div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div style={{ width: `${pct}%` }} className={`h-full ${item.color} rounded-full transition-all duration-500`} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* OPCIÓN 2: GRÁFICO DE DONA (COTIZACIONES) + GRÁFICO DE BARRAS (DEMANDA POR COMUNA) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* Gráfico de Anillo (Dona) de Cotizaciones */}
-        <div className="lg:col-span-5 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-          <div className="mb-4">
-            <h3 className="font-extrabold text-[#0F2547] text-sm sm:text-base">
-              Estado Comercial de Cotizaciones
-            </h3>
-            <p className="text-xs text-gray-500">
-              Proporción de solicitudes según etapa de seguimiento
-            </p>
+      {/* Fila 2: Cotizaciones + Demanda por comuna */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="text-sm font-semibold text-[#0F2547]">Cotizaciones por estado</h2>
+            <Link href="/admin/cotizaciones" className="text-xs font-medium text-slate-500 hover:text-[#0F2547]">
+              Ver todas →
+            </Link>
           </div>
-
-          <div className="flex flex-col sm:flex-row items-center gap-6 py-2">
-            {/* SVG Donut Chart */}
-            <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
-              <svg
-                viewBox="0 0 100 100"
-                className="w-full h-full -rotate-90 transform"
-              >
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="transparent"
-                  stroke="#f1f5f9"
-                  strokeWidth="12"
-                />
+          <div className="flex flex-col sm:flex-row items-center gap-6">
+            <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 transform">
+                <circle cx="50" cy="50" r="40" fill="transparent" stroke="#f1f5f9" strokeWidth="10" />
                 {segmentosDona.map((seg) => (
                   <circle
-                    key={seg.key}
-                    cx="50"
-                    cy="50"
-                    r="40"
-                    fill="transparent"
-                    stroke={seg.colorHex}
-                    strokeWidth="12"
-                    strokeDasharray={seg.strokeDasharray}
-                    strokeDashoffset={seg.strokeDashoffset}
+                    key={seg.key} cx="50" cy="50" r="40" fill="transparent"
+                    stroke={seg.colorHex} strokeWidth="10"
+                    strokeDasharray={seg.strokeDasharray} strokeDashoffset={seg.strokeDashoffset}
                   />
                 ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-2xl font-black text-[#0F2547]">
-                  {cotizaciones.length}
-                </span>
-                <span className="text-[10px] font-bold uppercase text-gray-400">
-                  Cotizaciones
-                </span>
+                <span className="text-xl font-bold text-[#0F2547] tabular-nums">{cotizaciones.length}</span>
+                <span className="text-[10px] font-medium text-slate-400">total</span>
               </div>
             </div>
-
-            {/* Leyenda */}
-            <div className="flex-1 w-full space-y-2.5">
+            <div className="flex-1 w-full divide-y divide-slate-100">
               {resumenEstadosCotizaciones.map((est) => (
-                <div
-                  key={est.key}
-                  className="flex items-center justify-between text-xs p-2 rounded-xl bg-gray-50/80 border border-gray-100"
-                >
+                <div key={est.key} className="flex items-center justify-between text-xs py-2">
                   <div className="flex items-center gap-2">
-                    <span
-                      className="w-3 h-3 rounded-full shrink-0"
-                      style={{ backgroundColor: est.colorHex }}
-                    />
-                    <span className="font-bold text-[#0F2547]">
-                      {est.label}
-                    </span>
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: est.colorHex }} />
+                    <span className="font-medium text-slate-700">{est.label}</span>
                   </div>
-                  <span className="font-semibold text-gray-600">
-                    {est.cantidad} ({est.porcentaje}%)
-                  </span>
+                  <span className="text-slate-600 font-medium tabular-nums">{est.cantidad} ({est.porcentaje}%)</span>
                 </div>
               ))}
             </div>
           </div>
         </div>
 
-        {/* Gráfico de Barras: Demanda Solar por Comuna */}
-        <div className="lg:col-span-7 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-          <div className="flex justify-between items-start gap-2 mb-4">
-            <div>
-              <h3 className="font-extrabold text-[#0F2547] text-sm sm:text-base">
-                Demanda Solar y Consumo Promedio por Comuna
-              </h3>
-              <p className="text-xs text-gray-500">
-                Zonas geográficas con mayor volumen de cotizaciones y su requerimiento energético medio
-              </p>
-            </div>
+        <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="text-sm font-semibold text-[#0F2547]">Demanda por comuna</h2>
+            <span className="text-xs text-slate-500">Top 5 zonas</span>
           </div>
-
           {demandaPorComuna.length === 0 ? (
-            <div className="py-10 text-center text-xs text-gray-500">
-              Aún no hay cotizaciones registradas por comuna.
-            </div>
+            <div className="py-10 text-center text-xs text-slate-400">Sin cotizaciones registradas.</div>
           ) : (
-            <div className="space-y-3.5 mt-2">
+            <div className="space-y-3.5">
               {demandaPorComuna.slice(0, 5).map((item) => (
                 <div key={item.comuna} className="space-y-1.5">
                   <div className="flex justify-between items-baseline text-xs">
-                    <span className="font-extrabold text-[#0F2547]">
-                      {item.comuna}
-                    </span>
-                    <span className="text-gray-500 font-medium">
-                      <strong className="text-[#0F2547]">
-                        {item.cantidad}
-                      </strong>{" "}
-                      cotización(es) · Promedio:{" "}
-                      <strong className="text-[#00B4D8]">
-                        {item.promedioKwh} kWh/mes
-                      </strong>
+                    <span className="font-semibold text-slate-800">{item.comuna}</span>
+                    <span className="text-slate-500 tabular-nums">
+                      <strong className="text-slate-800">{item.cantidad}</strong> cot. · {item.promedioKwh} kWh/mes prom.
                     </span>
                   </div>
-                  <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden">
-                    <div
-                      style={{ width: `${item.porcentajeBarra}%` }}
-                      className="h-full bg-linear-to-r from-[#09203F] to-[#00B4D8] rounded-full transition-all duration-500"
-                    />
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div style={{ width: `${item.porcentajeBarra}%` }} className="h-full bg-[#0F2547] rounded-full transition-all duration-500" />
                   </div>
                 </div>
               ))}
@@ -836,78 +455,39 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* OPCIÓN 1: INVENTARIO FÍSICO + GRÁFICO DE BARRAS DE CAPITAL POR CATEGORÍA */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        {/* Inventario Físico + Alerta de Stock Crítico */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm flex flex-col justify-between space-y-5">
+      {/* Fila 3: Inventario + Capital por categoría */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-5">
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="p-2 bg-emerald-50 text-emerald-700 rounded-xl">
-                <FiPackage className="w-5 h-5" />
+            <p className="text-xs font-medium text-slate-500">Valor en bodega</p>
+            <p className="text-2xl font-bold text-[#0F2547] tracking-tight tabular-nums mt-1">
+              {cargando ? "—" : formatearMoneda(metricas.valor_inventario)}
+            </p>
+            <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
+              <div>
+                <span className="text-xs text-slate-500 block">Unidades</span>
+                <span className="text-base font-bold text-slate-900 tabular-nums">{metricas.total_unidades_stock}</span>
               </div>
               <div>
-                <h3 className="font-extrabold text-[#0F2547] text-sm">
-                  Valor de Inventario Físico
-                </h3>
-                <p className="text-[11px] text-gray-500">
-                  Capital acumulado en bodega
-                </p>
-              </div>
-            </div>
-
-            <div className="text-2xl sm:text-3xl font-black text-[#0F2547] mt-2">
-              {cargando ? "---" : formatearMoneda(metricas.valor_inventario)}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-gray-100">
-              <div className="bg-gray-50 p-3 rounded-xl">
-                <span className="text-[10px] font-bold uppercase text-gray-600 block">
-                  Total Unidades
-                </span>
-                <span className="text-base sm:text-lg font-black text-[#0F2547]">
-                  {metricas.total_unidades_stock} un.
-                </span>
-              </div>
-              <div className="bg-gray-50 p-3 rounded-xl">
-                <span className="text-[10px] font-bold uppercase text-gray-600 block">
-                  Productos Activos
-                </span>
-                <span className="text-base sm:text-lg font-black text-[#0F2547]">
-                  {metricas.total_productos}
-                </span>
+                <span className="text-xs text-slate-500 block">Productos</span>
+                <span className="text-base font-bold text-slate-900 tabular-nums">{metricas.total_productos}</span>
               </div>
             </div>
           </div>
 
-          {/* Alerta de stock crítico */}
-          <div className="pt-3 border-t border-gray-100">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0F2547] mb-2">
-              <span className="flex items-center gap-1.5">
-                <FiAlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                <span>Stock Crítico (≤ 3 un.)</span>
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">
-                {productosStockCritico.length} prod.
-              </span>
+          <div className="pt-4 border-t border-slate-100">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-2">
+              <span>Stock bajo (≤ 3 un.)</span>
+              <span className="text-slate-500 tabular-nums">{productosStockCritico.length}</span>
             </div>
-
             {productosStockCritico.length === 0 ? (
-              <p className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-xl font-medium">
-                Todo el catálogo cuenta con stock saludable.
-              </p>
+              <p className="text-xs text-emerald-700">Sin quiebres de stock.</p>
             ) : (
-              <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+              <div className="divide-y divide-slate-100 max-h-32 overflow-y-auto">
                 {productosStockCritico.slice(0, 4).map((prod) => (
-                  <div
-                    key={prod.id}
-                    className="flex justify-between items-center text-xs bg-amber-50/60 border border-amber-200/70 px-2.5 py-1.5 rounded-lg"
-                  >
-                    <span className="font-semibold text-[#0F2547] truncate pr-2">
-                      {prod.nombre}
-                    </span>
-                    <span className="font-extrabold text-amber-800 shrink-0">
-                      {prod.stock} un.
-                    </span>
+                  <div key={prod.id} className="flex justify-between items-center text-xs py-1.5">
+                    <span className="text-slate-700 truncate pr-2">{prod.nombre}</span>
+                    <span className="font-semibold text-amber-700 tabular-nums shrink-0">{prod.stock} un.</span>
                   </div>
                 ))}
               </div>
@@ -915,57 +495,29 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Gráfico de Barras de Capital por Categoría */}
-        <div className="lg:col-span-2 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
-            <div>
-              <h3 className="font-extrabold text-[#0F2547] text-sm sm:text-base">
-                Distribución de Capital y Stock por Categoría
-              </h3>
-              <p className="text-xs text-gray-500">
-                Participación de cada línea de equipos sobre el valor total del inventario
-              </p>
-            </div>
-            <span className="text-xs font-bold text-gray-600 bg-gray-100 px-3 py-1 rounded-full">
-              {categorias.length} Categorías
-            </span>
+        <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="text-sm font-semibold text-[#0F2547]">Capital por categoría</h2>
+            <span className="text-xs text-slate-500 tabular-nums">{categorias.length} categorías</span>
           </div>
-
           {distribucionCategorias.length === 0 ? (
-            <div className="py-8 text-center text-xs text-gray-600">
-              Cargando información de categorías...
-            </div>
+            <div className="py-8 text-center text-xs text-slate-400">Cargando categorías...</div>
           ) : (
-            <div className="space-y-4 mt-3">
+            <div className="space-y-4">
               {distribucionCategorias.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="p-3.5 rounded-2xl border border-gray-100 bg-gray-50/50 space-y-2"
-                >
-                  <div className="flex justify-between items-center gap-2">
+                <div key={cat.id} className="space-y-1.5">
+                  <div className="flex justify-between items-baseline gap-2 text-xs">
                     <div>
-                      <h4 className="text-xs font-extrabold text-[#0F2547]">
-                        {cat.nombre}
-                      </h4>
-                      <p className="text-[11px] text-gray-500">
-                        {cat.cantidadProductos} productos · {cat.stockTotal} unidades en stock
-                      </p>
+                      <span className="font-semibold text-slate-800">{cat.nombre}</span>
+                      <span className="text-slate-400 ml-2">{cat.cantidadProductos} prod. · {cat.stockTotal} un.</span>
                     </div>
-                    <div className="text-right">
-                      <span className="text-xs font-black text-[#0F2547] block">
-                        {formatearMoneda(cat.valorInventario)}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#00B4D8]">
-                        {cat.porcentajeValor}% del capital
-                      </span>
+                    <div className="text-right tabular-nums shrink-0">
+                      <span className="font-bold text-slate-900">{formatearMoneda(cat.valorInventario)}</span>
+                      <span className="text-slate-400 ml-2">{cat.porcentajeValor}%</span>
                     </div>
                   </div>
-
-                  <div className="w-full h-2.5 bg-gray-200/70 rounded-full overflow-hidden">
-                    <div
-                      style={{ width: `${Math.max(cat.porcentajeValor, 4)}%` }}
-                      className="h-full bg-[#0F2547] rounded-full transition-all duration-500"
-                    />
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div style={{ width: `${Math.max(cat.porcentajeValor, 3)}%` }} className="h-full bg-slate-700 rounded-full transition-all duration-500" />
                   </div>
                 </div>
               ))}
@@ -974,111 +526,27 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* OPCIÓN 4: DIAGNÓSTICO AUTOMÁTICO REAL DEL NEGOCIO */}
-      <div className="bg-linear-to-br from-[#0F2547] to-[#1a3865] text-white p-5 sm:p-6 md:p-8 rounded-2xl sm:rounded-3xl shadow-lg">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-white/10 text-[#00fc82] shrink-0">
-              <FiCpu className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg md:text-xl font-black tracking-tight text-white">
-                  Diagnóstico Comercial y Operativo en Vivo
-                </h2>
-                <span className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full bg-[#00fc82] text-[#0F2547]">
-                  Activo
-                </span>
-              </div>
-              <p className="text-xs text-white/80 mt-1">
-                Indicadores clave generados automáticamente a partir de las cotizaciones, inventario y pedidos actuales.
-              </p>
-            </div>
+      {/* Tabla de pedidos */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 p-5 border-b border-slate-200">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold text-[#0F2547]">Últimos pedidos</h2>
+            <span className="text-xs text-slate-400 tabular-nums">({pedidos.length})</span>
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
-          {/* Insight 1: Oportunidad en Cotizaciones */}
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-4 space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#00fc82]">
-              1. Seguimiento Comercial
-            </span>
-            <h4 className="text-sm font-extrabold text-white">
-              {cotizacionesPendientesCount} cotización(es) por cerrar
-            </h4>
-            <p className="text-xs text-white/80 leading-relaxed">
-              Existen {cotizacionesPendientesCount} solicitudes en estado pendiente o contactado. Gestionarlas desde la pestaña Cotizaciones aumentará la tasa de conversión actual.
-            </p>
-          </div>
-
-          {/* Insight 2: Salud de Stock */}
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-4 space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#00fc82]">
-              2. Abastecimiento de Bodega
-            </span>
-            <h4 className="text-sm font-extrabold text-white">
-              {productosStockCritico.length === 0
-                ? "Stock óptimo en todas las líneas"
-                : `${productosStockCritico.length} equipo(s) requieren reposición`}
-            </h4>
-            <p className="text-xs text-white/80 leading-relaxed">
-              {productosStockCritico.length === 0
-                ? "Todos los productos superan el umbral mínimo de 3 unidades disponibles."
-                : `Priorizar reposición de "${productosStockCritico[0]?.nombre}" (${productosStockCritico[0]?.stock} un. restantes) para no detener el cotizador KNN.`}
-            </p>
-          </div>
-
-          {/* Insight 3: Zona Líder */}
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-4 space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#00fc82]">
-              3. Foco Geográfico y Capital
-            </span>
-            <h4 className="text-sm font-extrabold text-white">
-              {demandaPorComuna[0]
-                ? `Mayor demanda en ${demandaPorComuna[0].comuna}`
-                : "Sin tendencia comunal aún"}
-            </h4>
-            <p className="text-xs text-white/80 leading-relaxed">
-              {demandaPorComuna[0]
-                ? `${demandaPorComuna[0].comuna} lidera con ${demandaPorComuna[0].cantidad} cotización(es) y un consumo medio de ${demandaPorComuna[0].promedioKwh} kWh/mes.`
-                : "A medida que los clientes coticen kits solares, se identificará aquí la comuna de mayor demanda."}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* TABLA DE PEDIDOS Y VENTAS CON GESTIÓN DE ESTADO */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
-          <div>
-            <h2 className="text-base sm:text-lg font-black text-[#0F2547]">
-              Registro de Ventas y Pedidos ({pedidos.length})
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Historial de órdenes registradas y control de estado logístico.
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-            <div className="relative w-full sm:w-64">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <div className="relative w-full sm:w-60">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
               <input
-                type="text"
-                value={filtroBusqueda}
-                onChange={(e) =>
-                  setFiltroBusqueda(sanitizeSearch(e.target.value))
-                }
-                placeholder="Buscar cliente, orden..."
-                className="input input-sm w-full pl-9 bg-gray-50 border-gray-200 text-xs rounded-xl focus:border-[#0F2547]"
+                type="text" value={filtroBusqueda} onChange={(e) => setFiltroBusqueda(sanitizeSearch(e.target.value))}
+                placeholder="Buscar cliente u orden..."
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 text-xs rounded-lg focus:outline-none focus:border-[#0F2547]"
               />
             </div>
-
             <select
-              value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="select select-sm bg-gray-50 border-gray-200 text-xs rounded-xl font-medium w-full sm:w-auto"
+              value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}
+              className="px-3 py-1.5 bg-slate-50 border border-slate-200 text-xs rounded-lg font-medium text-slate-700 focus:outline-none focus:border-[#0F2547]"
             >
-              <option value="todos">Todos los Estados</option>
+              <option value="todos">Todos los estados</option>
               <option value="pendiente">Pendiente</option>
               <option value="confirmado">Confirmado</option>
               <option value="enviado">Enviado</option>
@@ -1088,101 +556,56 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-gray-100">
-          <table className="table w-full min-w-137.5 text-left text-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-137.5 text-left text-xs">
             <thead>
-              <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-600 uppercase text-[10px] tracking-wider font-extrabold">
-                <th className="py-3 px-4">Orden</th>
-                <th className="py-3 px-4">Cliente</th>
-                <th className="py-3 px-4">Contacto</th>
-                <th className="py-3 px-4">Fecha</th>
-                <th className="py-3 px-4 text-right">Monto Total</th>
-                <th className="py-3 px-4 text-center">Estado</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[11px] font-semibold">
+                <th className="py-2.5 px-5">Orden</th>
+                <th className="py-2.5 px-4">Cliente</th>
+                <th className="py-2.5 px-4">Contacto</th>
+                <th className="py-2.5 px-4">Fecha</th>
+                <th className="py-2.5 px-4 text-right">Total</th>
+                <th className="py-2.5 px-5 text-right">Estado</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-slate-100">
               {cargando ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="py-8 text-center text-xs text-gray-600"
-                  >
-                    Consultando pedidos en la base de datos...
-                  </td>
-                </tr>
+                <tr><td colSpan={6} className="py-8 text-center text-xs text-slate-400">Cargando pedidos...</td></tr>
               ) : pedidosFiltrados.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={6}
-                    className="py-10 sm:py-12 text-center text-gray-600"
-                  >
-                    <div className="flex flex-col items-center justify-center gap-2 px-4">
-                      <FiShoppingBag className="w-8 h-8 text-gray-300" />
-                      <span className="font-bold text-gray-600 text-sm">
-                        No hay pedidos que coincidan con el filtro
-                      </span>
-                    </div>
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                    <FiShoppingBag className="w-6 h-6 mx-auto mb-2 text-slate-300" />
+                    <span>No hay pedidos con este filtro</span>
                   </td>
                 </tr>
               ) : (
-                pedidosFiltrados.map((p) => {
-                  const opcionesSiguientes =
-                    TRANSICIONES_PEDIDO[p.estado] || [];
-                  const badgeColor =
-                    p.estado === "entregado"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                      : p.estado === "enviado"
-                        ? "bg-indigo-50 text-indigo-800 border-indigo-200"
-                        : p.estado === "confirmado"
-                          ? "bg-sky-50 text-sky-800 border-sky-200"
-                          : p.estado === "cancelado"
-                            ? "bg-red-50 text-red-800 border-red-200"
-                            : "bg-amber-50 text-amber-800 border-amber-200";
-
+                pedidosPaginados.map((p) => {
+                  const opciones = TRANSICIONES_PEDIDO[p.estado] || [];
+                  const badgeColor = BADGE_PEDIDO[p.estado] || BADGE_PEDIDO.pendiente;
                   return (
-                    <tr
-                      key={p.id}
-                      className="hover:bg-gray-50/60 transition-colors"
-                    >
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#0F2547]">
-                        #{p.id}
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-gray-800">
-                        {p.cliente}
-                      </td>
-                      <td className="py-3.5 px-4 text-gray-500">
+                    <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-5 font-mono font-semibold text-[#0F2547]">#{p.id}</td>
+                      <td className="py-3 px-4 font-medium text-slate-800">{p.cliente}</td>
+                      <td className="py-3 px-4 text-slate-500">
                         <div>{p.email}</div>
-                        <div className="text-[10px] text-gray-400">
-                          {p.telefono}
-                        </div>
+                        {p.telefono && <div className="text-[11px] text-slate-400">{p.telefono}</div>}
                       </td>
-                      <td className="py-3.5 px-4 text-gray-500 whitespace-nowrap">
-                        {p.fecha ? p.fecha.slice(0, 10) : "-"}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-black text-[#0F2547] whitespace-nowrap">
+                      <td className="py-3 px-4 text-slate-500 tabular-nums whitespace-nowrap">{p.fecha ? p.fecha.slice(0, 10) : "—"}</td>
+                      <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {formatearMoneda(p.monto_total)}
                       </td>
-                      <td className="py-3.5 px-4 text-center">
-                        {opcionesSiguientes.length > 0 ? (
+                      <td className="py-3 px-5 text-right">
+                        {opciones.length > 0 ? (
                           <select
-                            disabled={actualizando}
-                            value={p.estado}
-                            onChange={(e) =>
-                              handleCambiarEstadoPedido(p.id, e.target.value)
-                            }
-                            className={`select select-xs rounded-lg font-bold text-[10px] uppercase tracking-wider border ${badgeColor}`}
+                            disabled={actualizando} value={p.estado}
+                            onChange={(e) => handleCambiarEstadoPedido(p.id, e.target.value)}
+                            className={`w-28 px-2 py-1 rounded-md font-semibold text-[11px] capitalize text-center border cursor-pointer focus:outline-none ${badgeColor}`}
                           >
-                            <option value={p.estado}>{p.estado}</option>
-                            {opcionesSiguientes.map((sig) => (
-                              <option key={sig} value={sig}>
-                                Pasar a: {sig}
-                              </option>
-                            ))}
+                            <option value={p.estado} className="bg-white text-slate-800 font-medium">{p.estado}</option>
+                            {opciones.map((sig) => <option key={sig} value={sig} className="bg-white text-slate-800 font-medium">→ {sig}</option>)}
                           </select>
                         ) : (
-                          <span
-                            className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${badgeColor}`}
-                          >
+                          <span className={`inline-block px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize border ${badgeColor}`}>
                             {p.estado}
                           </span>
                         )}
@@ -1194,93 +617,7 @@ export default function AdminDashboard() {
             </tbody>
           </table>
         </div>
-      </div>
-
-      {/* SIMULADOR RÁPIDO DE MÁRGENES */}
-      <div className="bg-white p-4 sm:p-6 md:p-8 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-        <div className="flex items-center gap-3 mb-4 sm:mb-6">
-          <div className="p-2.5 bg-blue-50 text-blue-700 rounded-xl sm:rounded-2xl shrink-0">
-            <FiSliders className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="font-extrabold text-[#0F2547] text-sm sm:text-base">
-              Simulador Automatizado de Márgenes
-            </h3>
-            <p className="text-xs text-gray-500">
-              Ingresa los valores numéricos directamente con tu teclado para calcular al instante la rentabilidad.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1">
-              Precio de Venta (CLP)
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={simPrecioVenta}
-              onChange={handleSimInput(setSimPrecioVenta)}
-              placeholder="0"
-              className="input input-sm sm:input-md bg-gray-50 border-gray-200 text-gray-900 font-bold w-full rounded-xl focus:border-[#0F2547] text-sm"
-            />
-            <span className="text-[11px] text-gray-400 mt-1 block font-medium">
-              {simPrecioVenta ? formatearMoneda(Number(simPrecioVenta)) : "$0 CLP"}
-            </span>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1">
-              Costo de Equipos (CLP)
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={simCostoEquipos}
-              onChange={handleSimInput(setSimCostoEquipos)}
-              placeholder="0"
-              className="input input-sm sm:input-md bg-gray-50 border-gray-200 text-gray-900 font-bold w-full rounded-xl focus:border-[#0F2547] text-sm"
-            />
-            <span className="text-[11px] text-gray-400 mt-1 block font-medium">
-              {simCostoEquipos ? formatearMoneda(Number(simCostoEquipos)) : "$0 CLP"}
-            </span>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1">
-              Instalación / Mano de Obra (CLP)
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={simCostoInstalacion}
-              onChange={handleSimInput(setSimCostoInstalacion)}
-              placeholder="0"
-              className="input input-sm sm:input-md bg-gray-50 border-gray-200 text-gray-900 font-bold w-full rounded-xl focus:border-[#0F2547] text-sm"
-            />
-            <span className="text-[11px] text-gray-400 mt-1 block font-medium">
-              {simCostoInstalacion
-                ? formatearMoneda(Number(simCostoInstalacion))
-                : "$0 CLP"}
-            </span>
-          </div>
-
-          <div className="bg-emerald-50/70 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border border-emerald-200 flex flex-col justify-center">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
-              Ganancia Neta Calculada
-            </span>
-            <div className="text-lg sm:text-xl font-black text-emerald-700 mt-0.5">
-              {formatearMoneda(calculoSimulador.gananciaNeta)}
-            </div>
-            <div className="text-xs font-bold text-[#0F2547] mt-0.5">
-              Margen: {calculoSimulador.porcentaje}%
-            </div>
-          </div>
-        </div>
+        <Paginacion total={pedidosFiltrados.length} pagina={paginaSegura} porPagina={POR_PAGINA} onChange={setPagina} />
       </div>
     </div>
   );

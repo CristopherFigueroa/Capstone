@@ -25,7 +25,7 @@ export default function NotFound() {
 
         {/* 404 estándar */}
         <div>
-          <h1 className="text-7xl font-extrabold text-gray-900 tracking-tight">
+          <h1 className="text-5xl sm:text-7xl font-extrabold text-gray-900 tracking-tight">
             404
           </h1>
           <h2 className="text-xl font-bold text-gray-800 mt-3">

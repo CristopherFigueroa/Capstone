@@ -10,6 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copiar el resto del código del backend
 COPY . .
 
+# Asegurar que el modelo KNN coincida con la versión de scikit-learn del contenedor
+RUN python modelo_knn.py
+
 # Exponer el puerto de FastAPI
 EXPOSE 8000
 

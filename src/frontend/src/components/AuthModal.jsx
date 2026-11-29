@@ -5,6 +5,7 @@ import { FiEye, FiEyeOff } from "react-icons/fi";
 import { useAuthForm } from "@/src/hooks/useAuthForm";
 import { authService } from "@/src/services/api";
 import { mensajeError } from "@/src/utils/solicitudes";
+import { sanitizeEmail } from "@/src/utils/validations";
 
 export default function AuthModal({ isOpen, onClose }) {
   const [mostrarPassword, setMostrarPassword] = useState(false);
@@ -78,12 +79,12 @@ export default function AuthModal({ isOpen, onClose }) {
         onClick={onClose}
       ></div>
 
-      <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90%] max-w-md bg-white rounded-3xl shadow-2xl z-50 overflow-hidden flex flex-col">
-        <div className="h-2 w-full bg-linear-to-r from-[#0F2547] to-[#00fc82]"></div>
+      <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-2rem)] max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-2xl sm:rounded-3xl shadow-2xl z-50 flex flex-col">
+        <div className="h-2 w-full shrink-0 bg-linear-to-r from-[#0F2547] to-[#00fc82]"></div>
         
-        <div className="p-8">
-          <div className="flex justify-between items-start mb-6">
-            <h2 className="text-3xl font-extrabold text-[#0F2547]">
+        <div className="p-5 sm:p-8">
+          <div className="flex justify-between items-start mb-5 sm:mb-6">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F2547]">
               {modoRecuperacion
                 ? "Recuperar Contraseña"
                 : isLogin
@@ -113,7 +114,7 @@ export default function AuthModal({ isOpen, onClose }) {
                   required
                   disabled={enviadoRecuperacion}
                   value={emailRecuperacion}
-                  onChange={(e) => setEmailRecuperacion(e.target.value)}
+                  onChange={(e) => setEmailRecuperacion(sanitizeEmail(e.target.value))}
                   placeholder="tu@correo.com"
                   maxLength={120}
                   className="input bg-gray-50 text-black w-full border-gray-200 focus:border-[#00fc82] outline-none disabled:opacity-60"

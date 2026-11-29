@@ -4,14 +4,17 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   FiShoppingBag,
   FiSearch,
-  FiRefreshCw,
   FiCheckCircle,
   FiAlertCircle,
 } from "react-icons/fi";
+import useAutoRefresh from "@/src/hooks/useAutoRefresh";
 import { orderService } from "@/src/services/api";
 import { formatearMoneda } from "@/src/utils/formatters";
 import { sanitizeSearch } from "@/src/utils/validations";
 import { mensajeError } from "@/src/utils/solicitudes";
+import Paginacion from "@/src/components/Paginacion";
+
+const POR_PAGINA = 10;
 
 const TRANSICIONES_PEDIDO = {
   pendiente: ["confirmado", "cancelado"],
@@ -45,6 +48,7 @@ export default function AdminPedidosPage() {
   const [actualizando, setActualizando] = useState(false);
   const [filtroBusqueda, setFiltroBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [pagina, setPagina] = useState(1);
   const [mensajeExito, setMensajeExito] = useState("");
   const [mensajeAlerta, setMensajeAlerta] = useState("");
 
@@ -66,28 +70,10 @@ export default function AdminPedidosPage() {
   }, []);
 
   useEffect(() => {
-    let activo = true;
-    orderService
-      .getAll()
-      .then((data) => {
-        if (activo && Array.isArray(data)) {
-          setPedidos(data);
-        }
-      })
-      .catch((err) => {
-        console.error("Error cargando pedidos:", err);
-      })
-      .finally(() => {
-        if (activo) {
-          setCargando(false);
-          setActualizando(false);
-        }
-      });
+    cargarPedidos(false);
+  }, [cargarPedidos]);
 
-    return () => {
-      activo = false;
-    };
-  }, []);
+  useAutoRefresh(() => cargarPedidos(true), 30000);
 
   const handleCambiarEstado = async (id, nuevoEstado) => {
     if (!nuevoEstado) return;
@@ -148,29 +134,19 @@ export default function AdminPedidosPage() {
     };
   }, [pedidos]);
 
+  const paginaSegura = Math.min(pagina, Math.max(1, Math.ceil(pedidosFiltrados.length / POR_PAGINA)));
+  const pedidosPaginados = pedidosFiltrados.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 w-full">
       {/* Cabecera */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-        <div>
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#0F2547] tracking-tight">
-            Gestión de Ventas y Pedidos
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Administra las órdenes de compra, revisa los datos de despacho y actualiza el estado logístico de cada venta.
-          </p>
-        </div>
-
-        <button
-          onClick={() => cargarPedidos(true)}
-          disabled={actualizando}
-          className="btn btn-sm w-full sm:w-auto bg-[#0F2547] hover:bg-[#1a3865] text-white rounded-xl border-none shadow-sm gap-2 justify-center"
-        >
-          <FiRefreshCw
-            className={`w-3.5 h-3.5 ${actualizando ? "animate-spin" : ""}`}
-          />
-          <span>{actualizando ? "Actualizando..." : "Sincronizar"}</span>
-        </button>
+      <div className="pb-4 border-b border-slate-200">
+        <h1 className="text-2xl font-bold text-[#0F2547] tracking-tight">
+          Ventas y pedidos
+        </h1>
+        <p className="text-xs text-slate-500 mt-1">
+          Órdenes de compra, despacho y seguimiento logístico
+        </p>
       </div>
 
       {mensajeExito && (
@@ -305,7 +281,7 @@ export default function AdminPedidosPage() {
                   </td>
                 </tr>
               ) : (
-                pedidosFiltrados.map((p) => {
+                pedidosPaginados.map((p) => {
                   const opcionesSiguientes =
                     TRANSICIONES_PEDIDO[p.estado] || [];
                   const badgeColor =
@@ -381,11 +357,11 @@ export default function AdminPedidosPage() {
                             onChange={(e) =>
                               handleCambiarEstado(p.id, e.target.value)
                             }
-                            className={`select select-xs rounded-lg font-bold text-[10px] uppercase tracking-wider border ${badgeColor}`}
+                            className={`w-32 px-2 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider text-center border cursor-pointer focus:outline-none ${badgeColor}`}
                           >
-                            <option value={p.estado}>{p.estado}</option>
+                            <option value={p.estado} className="bg-white text-slate-800 font-medium">{p.estado}</option>
                             {opcionesSiguientes.map((sig) => (
-                              <option key={sig} value={sig}>
+                              <option key={sig} value={sig} className="bg-white text-slate-800 font-medium">
                                 Pasar a: {sig}
                               </option>
                             ))}
@@ -405,6 +381,7 @@ export default function AdminPedidosPage() {
             </tbody>
           </table>
         </div>
+        <Paginacion total={pedidosFiltrados.length} pagina={paginaSegura} porPagina={POR_PAGINA} onChange={setPagina} />
       </div>
     </div>
   );

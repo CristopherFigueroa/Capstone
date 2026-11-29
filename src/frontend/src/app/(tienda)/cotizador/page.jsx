@@ -1,4 +1,4 @@
-import CotizadorIA from "@/src/components/CotizadorIA";
+import PanelGestionSolar from "@/src/components/PanelGestionSolar";
 
 export const metadata = {
   title: "Cotizador Solar con IA | Anglo Electric",
@@ -8,7 +8,7 @@ export const metadata = {
 export default function CotizadorPage() {
   return (
     <main className="container mx-auto px-4 py-6 max-w-7xl">
-      <CotizadorIA />
+      <PanelGestionSolar vista="cotizador" />
     </main>
   );
 }

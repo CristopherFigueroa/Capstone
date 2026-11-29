@@ -14,10 +14,10 @@ export default function AdminLayout({ children }) {
 
   const linkClass = (href) => {
     const activo = pathname === href;
-    return `block px-4 py-3 rounded-xl transition-all ${
+    return `block px-3.5 py-2.5 rounded-lg text-sm transition-colors ${
       activo
-        ? "bg-[#00fc82] text-[#0F2547] font-bold shadow-md"
-        : "text-white font-medium hover:bg-[#00fc82]/20 hover:text-[#00fc82]"
+        ? "bg-white/15 text-white font-semibold border-l-2 border-[#00fc82]"
+        : "text-slate-300 font-medium hover:bg-white/8 hover:text-white"
     }`;
   };
 
@@ -62,7 +62,7 @@ export default function AdminLayout({ children }) {
   }
 
   return (
-    <div className="flex flex-col md:flex-row h-screen overflow-hidden bg-gray-100 text-gray-900">
+    <div className="flex flex-col md:flex-row h-dvh overflow-hidden bg-[#F7F8FA] text-slate-900">
       
       {/* BARRA SUPERIOR PARA MÓVILES */}
       <header className="md:hidden bg-[#0F2547] text-white px-4 py-3 flex items-center justify-between border-b border-white/10 z-30 shadow-md">

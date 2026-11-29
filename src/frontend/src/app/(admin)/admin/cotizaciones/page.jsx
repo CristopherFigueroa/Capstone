@@ -4,12 +4,15 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { 
   FiFileText, 
   FiSearch, 
-  FiRefreshCw, 
   FiCheckCircle
 } from "react-icons/fi";
+import useAutoRefresh from "@/src/hooks/useAutoRefresh";
 import { cotizacionService } from "@/src/services/api";
 import { formatearMoneda } from "@/src/utils/formatters";
 import { sanitizeSearch } from "@/src/utils/validations";
+import Paginacion from "@/src/components/Paginacion";
+
+const POR_PAGINA = 10;
 
 export default function AdminCotizacionesPage() {
   const [cotizaciones, setCotizaciones] = useState([]);
@@ -17,6 +20,7 @@ export default function AdminCotizacionesPage() {
   const [actualizando, setActualizando] = useState(false);
   const [filtroBusqueda, setFiltroBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [pagina, setPagina] = useState(1);
   const [mensajeExito, setMensajeExito] = useState("");
 
   const cargarCotizaciones = useCallback(async (silencioso = false) => {
@@ -37,27 +41,10 @@ export default function AdminCotizacionesPage() {
   }, []);
 
   useEffect(() => {
-    let activo = true;
-    cotizacionService
-      .getAll()
-      .then((data) => {
-        if (activo && Array.isArray(data)) {
-          setCotizaciones(data);
-        }
-      })
-      .catch((err) => {
-        console.error("Error cargando cotizaciones:", err);
-      })
-      .finally(() => {
-        if (activo) {
-          setCargando(false);
-          setActualizando(false);
-        }
-      });
-    return () => {
-      activo = false;
-    };
-  }, []);
+    cargarCotizaciones(false);
+  }, [cargarCotizaciones]);
+
+  useAutoRefresh(() => cargarCotizaciones(true), 30000);
 
   const handleCambiarEstado = async (id, nuevoEstado) => {
     try {
@@ -86,28 +73,20 @@ export default function AdminCotizacionesPage() {
     });
   }, [cotizaciones, filtroBusqueda, filtroEstado]);
 
+  const paginaSegura = Math.min(pagina, Math.max(1, Math.ceil(cotizacionesFiltradas.length / POR_PAGINA)));
+  const cotizacionesPaginadas = cotizacionesFiltradas.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 w-full">
       
       {/* Cabecera */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-        <div>
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#0F2547] tracking-tight">
-            Gestión de Solicitudes y Cotizaciones
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Monitorea los proyectos fotovoltaicos dimensionados por los clientes en el cotizador.
-          </p>
-        </div>
-
-        <button
-          onClick={() => cargarCotizaciones(true)}
-          disabled={actualizando}
-          className="btn btn-sm w-full sm:w-auto bg-[#0F2547] hover:bg-[#1a3865] text-white rounded-xl border-none shadow-sm gap-2 justify-center"
-        >
-          <FiRefreshCw className={`w-3.5 h-3.5 ${actualizando ? "animate-spin" : ""}`} />
-          <span>{actualizando ? "Actualizando..." : "Sincronizar"}</span>
-        </button>
+      <div className="pb-4 border-b border-slate-200">
+        <h1 className="text-2xl font-bold text-[#0F2547] tracking-tight">
+          Solicitudes y cotizaciones
+        </h1>
+        <p className="text-xs text-slate-500 mt-1">
+          Proyectos fotovoltaicos estimados por clientes en el cotizador
+        </p>
       </div>
 
       {mensajeExito && (
@@ -193,7 +172,7 @@ export default function AdminCotizacionesPage() {
                   </td>
                 </tr>
               ) : (
-                cotizacionesFiltradas.map((c) => (
+                cotizacionesPaginadas.map((c) => (
                   <tr key={c.id} className="hover:bg-gray-50/60 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-[#0F2547]">
                       COT-{c.id}
@@ -214,7 +193,7 @@ export default function AdminCotizacionesPage() {
                       <select
                         value={c.estado || "pendiente"}
                         onChange={(e) => handleCambiarEstado(c.id, e.target.value)}
-                        className={`select select-xs rounded-lg font-bold text-[10px] uppercase tracking-wider border ${
+                        className={`w-32 px-2 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider text-center border cursor-pointer focus:outline-none ${
                           c.estado === "aprobada"
                             ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                             : c.estado === "contactado"
@@ -224,10 +203,10 @@ export default function AdminCotizacionesPage() {
                             : "bg-amber-50 text-amber-800 border-amber-200"
                         }`}
                       >
-                        <option value="pendiente">Pendiente</option>
-                        <option value="contactado">Contactado</option>
-                        <option value="aprobada">Aprobada</option>
-                        <option value="rechazada">Rechazada</option>
+                        <option value="pendiente" className="bg-white text-slate-800 font-medium">Pendiente</option>
+                        <option value="contactado" className="bg-white text-slate-800 font-medium">Contactado</option>
+                        <option value="aprobada" className="bg-white text-slate-800 font-medium">Aprobada</option>
+                        <option value="rechazada" className="bg-white text-slate-800 font-medium">Rechazada</option>
                       </select>
                     </td>
                   </tr>
@@ -236,7 +215,7 @@ export default function AdminCotizacionesPage() {
             </tbody>
           </table>
         </div>
-
+        <Paginacion total={cotizacionesFiltradas.length} pagina={paginaSegura} porPagina={POR_PAGINA} onChange={setPagina} />
       </div>
 
     </div>

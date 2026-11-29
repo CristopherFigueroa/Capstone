@@ -11,7 +11,13 @@ import CartSidebar from "./CartSidebar";
 import AuthModal from "./AuthModal";
 
 const navIconClass =
-  "text-white hover:text-[#00fc82] hover:bg-transparent focus:bg-transparent active:bg-transparent transition-colors duration-200 relative cursor-pointer";
+  "text-white hover:text-[#00fc82] hover:bg-transparent focus:bg-transparent active:bg-transparent transition-colors duration-200 relative cursor-pointer min-h-10 min-w-10 flex items-center justify-center";
+
+const cerrarDropdown = () => {
+  if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+};
 
 function Navbar() {
   const router = useRouter();
@@ -88,7 +94,7 @@ function Navbar() {
 
   return (
     <>
-      <div className="navbar bg-linear-to-r from-[#09203F] to-[#00B4D8] shadow-sm justify-between md:justify-start px-4 relative z-40">
+      <div className="navbar bg-[#0A1A33] border-b border-white/10 shadow-xs justify-between md:justify-start px-4 relative z-40">
         <div className="flex items-center gap-2 md:gap-6">
           <div className="dropdown md:hidden">
             <div
@@ -114,27 +120,33 @@ function Navbar() {
             </div>
             <ul
               tabIndex={0}
-              className="menu menu-sm dropdown-content bg-[#0F2547] text-white rounded-box z-50 mt-3 w-52 p-2 shadow"
+              className="menu menu-sm dropdown-content bg-[#0F2547] text-white rounded-box z-50 mt-3 w-56 p-2 shadow-xl border border-white/10"
             >
               <li>
-                <Link className={getNavLinkClass("/")} href="/">
+                <Link className={getNavLinkClass("/")} href="/" onClick={cerrarDropdown}>
                   Inicio
                 </Link>
               </li>
               <li>
-                <Link className={getNavLinkClass("/catalogo")} href="/catalogo">
+                <Link className={getNavLinkClass("/catalogo")} href="/catalogo" onClick={cerrarDropdown}>
                   Productos
                 </Link>
               </li>
               <li>
-                <Link className={getNavLinkClass("/cotizador")} href="/cotizador">
-                  Cotizador IA
+                <Link className={getNavLinkClass("/cotizador")} href="/cotizador" onClick={cerrarDropdown}>
+                  Cotizador
+                </Link>
+              </li>
+              <li>
+                <Link className={getNavLinkClass("/agenda")} href="/agenda" onClick={cerrarDropdown}>
+                  Agenda
                 </Link>
               </li>
               {isAdmin && (
                 <li>
                   <Link 
-                    href="/admin/crud" 
+                    href="/admin" 
+                    onClick={cerrarDropdown}
                     className={pathname.startsWith("/admin") ? "text-[#00fc82] font-bold" : "text-white hover:text-[#00fc82] font-medium"}
                   >
                     Panel Admin
@@ -171,17 +183,22 @@ function Navbar() {
             </li>
             <li>
               <Link className={getNavLinkClass("/cotizador")} href="/cotizador">
-                Cotizador IA
+                Cotizador
+              </Link>
+            </li>
+            <li>
+              <Link className={getNavLinkClass("/agenda")} href="/agenda">
+                Agenda
               </Link>
             </li>
             {isAdmin && (
               <li className="ml-2">
                 <Link 
-                  href="/admin/crud" 
+                  href="/admin" 
                   className={
                     pathname.startsWith("/admin")
-                      ? "bg-[#00fc82] text-[#0F2547] px-3 py-2 rounded-lg font-bold border border-[#00fc82] shadow-sm transition-all"
-                      : "bg-[#00fc82]/10 text-[#00fc82] hover:bg-[#00fc82] hover:text-[#0F2547] px-3 py-2 rounded-lg font-bold border border-[#00fc82]/30 transition-all"
+                      ? "bg-[#00fc82] text-[#0A1A33] px-3 py-2 rounded-lg font-bold border border-[#00fc82] transition-all"
+                      : "bg-[#00fc82]/10 text-[#00fc82] hover:bg-[#00fc82] hover:text-[#0A1A33] px-3 py-2 rounded-lg font-bold border border-[#00fc82]/30 transition-all"
                   }
                 >
                   Panel Admin
@@ -206,18 +223,17 @@ function Navbar() {
               </div>
               <ul
                 tabIndex={0}
-                className="dropdown-content menu bg-white text-gray-800 rounded-xl z-50 mt-4 w-48 p-2 shadow-xl border border-gray-100"
+                className="dropdown-content menu bg-white text-gray-800 rounded-xl z-50 mt-3 w-48 p-1.5 shadow-xl border border-slate-200"
               >
                 <li>
-                  <Link href="/perfil" className="hover:bg-gray-50 font-medium">Mi Perfil</Link>
+                  <Link href="/perfil" onClick={cerrarDropdown} className="hover:bg-slate-50 font-medium">Mi Perfil</Link>
                 </li>
                 <li>
-                  <Link href="/mis-pedidos" className="hover:bg-gray-50 font-medium">Mis Compras</Link>
+                  <Link href="/mis-pedidos" onClick={cerrarDropdown} className="hover:bg-slate-50 font-medium">Mis Compras</Link>
                 </li>
-                <div className="divider my-1"></div>
-                <li>
+                <li className="mt-1 pt-1 border-t border-slate-100">
                   <button 
-                    onClick={handleLogout}
+                    onClick={() => { cerrarDropdown(); handleLogout(); }}
                     className="text-red-500 hover:bg-red-50 hover:text-red-600 font-bold"
                   >
                     Cerrar Sesión

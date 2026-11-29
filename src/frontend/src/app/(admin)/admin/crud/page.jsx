@@ -5,11 +5,15 @@ import { FiEdit2, FiTrash2, FiPlus, FiSearch } from "react-icons/fi";
 import { productService } from "@/src/services/api";
 import { formatearMoneda } from "@/src/utils/formatters";
 import { sanitizeText, sanitizeSearch } from "@/src/utils/validations";
+import Paginacion from "@/src/components/Paginacion";
+
+const POR_PAGINA = 10;
 
 export default function CrudProductos() {
   const [productos, setProductos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [pagina, setPagina] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null); // { text: "", type: "success" | "error" }
 
@@ -159,26 +163,28 @@ export default function CrudProductos() {
   const filteredProductos = productos.filter(p => 
     p.nombre.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const paginaSegura = Math.min(pagina, Math.max(1, Math.ceil(filteredProductos.length / POR_PAGINA)));
+  const productosPaginados = filteredProductos.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
 
   return (
-    <div className="p-8 max-w-7xl mx-auto bg-gray-50 min-h-screen">
-      <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+    <div className="space-y-6 max-w-7xl mx-auto pb-12 w-full">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-3xl font-extrabold text-[#0F2547]">Gestión de Productos</h1>
-          <p className="text-gray-500 mt-1">Sincronizado con la Base de Datos</p>
+          <h1 className="text-2xl font-bold text-[#0F2547] tracking-tight">Inventario de productos</h1>
+          <p className="text-xs text-slate-500 mt-1">Catálogo, precios y stock en tiempo real</p>
         </div>
         
         <button 
           onClick={() => openModal()}
-          className="btn bg-[#00fc82] text-[#0F2547] hover:bg-[#00fc82]/80 border-none font-bold shadow-lg shadow-[#00fc82]/20 rounded-xl"
+          className="btn btn-sm w-full sm:w-auto bg-[#0F2547] text-white hover:bg-[#1a3865] border-none font-semibold rounded-lg px-4"
         >
-          <FiPlus className="mr-2" /> Nuevo Producto
+          <FiPlus className="mr-1.5" /> Nuevo producto
         </button>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-md border border-gray-100 overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {/* Barra de herramientas */}
-        <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
+        <div className="p-4 sm:p-6 border-b border-gray-100 flex justify-between items-center bg-white">
           <div className="relative w-full max-w-md">
             <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
             <input 
@@ -219,7 +225,7 @@ export default function CrudProductos() {
                   </td>
                 </tr>
               ) : (
-                filteredProductos.map((producto) => (
+                productosPaginados.map((producto) => (
                   <tr key={producto.id} className="hover:bg-gray-50/50 transition-colors border-b border-gray-100 last:border-none">
                     <td className="py-4 px-6 font-semibold text-gray-800">{producto.nombre}</td>
                     <td className="text-gray-600 font-medium">#{producto.categoria_id}</td>
@@ -261,14 +267,15 @@ export default function CrudProductos() {
             </tbody>
           </table>
         </div>
+        <Paginacion total={filteredProductos.length} pagina={paginaSegura} porPagina={POR_PAGINA} onChange={setPagina} />
       </div>
 
       {/* Modal CRUD */}
       {isModalOpen && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm" onClick={closeModal}></div>
-          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-3xl p-8 z-50 w-[95%] max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-extrabold text-[#0F2547] mb-6">
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 z-50 w-[calc(100vw-1.5rem)] max-w-2xl shadow-2xl max-h-[90dvh] overflow-y-auto">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F2547] mb-5 sm:mb-6">
               {formData.id ? "Editar Producto" : "Nuevo Producto"}
             </h2>
             
