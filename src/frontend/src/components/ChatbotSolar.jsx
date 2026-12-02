@@ -1,18 +1,54 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+<<<<<<< HEAD
 import Link from "next/link";
+=======
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
 
 import api from "@/src/services/api";
 import { mensajeError } from "@/src/utils/solicitudes";
 import { sanitizeText } from "@/src/utils/validations";
+<<<<<<< HEAD
+=======
+
+
+const BIENVENIDA = {
+  role: "assistant",
+  content: "Hola soy el asistente solar de Anglo Electric",
+};
+
+// Resalta los nombres del menú sin agregar símbolos al mensaje.
+const NOMBRES_MENU = new Set([
+  "Productos",
+  "Cotizador",
+  "Mis Compras",
+  "Mis cotizaciones",
+  "Agenda",
+]);
+
+function TextoAsistente({ texto }) {
+  const partes = texto.split(
+    /\b(Mis cotizaciones|Mis Compras|Productos|Cotizador|Agenda)\b/g
+  );
+
+  return partes.map((parte, indice) =>
+    NOMBRES_MENU.has(parte)
+      ? <strong key={indice}>{parte}</strong>
+      : parte
+  );
+}
+
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
 
 export default function ChatbotSolar() {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
+  const [mensajes, setMensajes] = useState([BIENVENIDA]);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
 
+<<<<<<< HEAD
   const [mensajes, setMensajes] = useState([
     {
       role: "assistant",
@@ -34,34 +70,37 @@ export default function ChatbotSolar() {
       });
     }
   }, [mensajes, ocupado, abierto]);
+=======
+  const bloqueo = useRef(false);
+  const historialRef = useRef(null);
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
 
-  async function enviar(e) {
-    e.preventDefault();
+  useEffect(() => {
+    const historial = historialRef.current;
+
+    if (abierto && historial) {
+      historial.scrollTo({
+        top: historial.scrollHeight,
+        behavior: "smooth",
+      });
+    }
+  }, [abierto, mensajes, ocupado, error]);
+
+  async function enviar(evento) {
+    evento.preventDefault();
 
     const consulta = texto.trim();
-
-    if (!consulta || bloqueo.current) {
-      return;
-    }
+    if (!consulta || bloqueo.current) return;
 
     bloqueo.current = true;
     setOcupado(true);
     setError("");
     setTexto("");
 
-    const anteriores = mensajes.slice(-20).map(mensaje => ({
-      role: mensaje.role,
-      content: mensaje.content,
-    }));
+    const anteriores = mensajes.slice(-20);
+    const mensajeUsuario = { role: "user", content: consulta };
 
-    setMensajes(actuales => [
-      ...actuales,
-      {
-        role: "user",
-        content: consulta,
-        actions: [],
-      },
-    ]);
+    setMensajes((actuales) => [...actuales, mensajeUsuario]);
 
     try {
       const { data } = await api.post(
@@ -70,56 +109,37 @@ export default function ChatbotSolar() {
           message: consulta,
           history: anteriores,
         },
-        {
-          timeout: 60000,
-        }
+        { timeout: 60000 }
       );
 
-      if (
-        typeof data?.reply !== "string" ||
-        !data.reply.trim()
-      ) {
-        throw new Error(
-          "El asistente no devolvió una respuesta. Intenta nuevamente."
-        );
+      if (typeof data?.reply !== "string" || !data.reply.trim()) {
+        throw new Error("El asistente devolvió una respuesta vacía");
       }
 
-      setMensajes(actuales => [
+      setMensajes((actuales) => [
         ...actuales,
         {
           role: "assistant",
-          content: data.reply,
-          actions: Array.isArray(data.actions)
-            ? data.actions
-            : [],
+          content: data.reply.trim(),
         },
       ]);
-    } catch (e) {
+    } catch (fallo) {
       const detalle =
-        e.response || e.request
-          ? mensajeError(e)
-          : e.message;
+        fallo.response || fallo.request
+          ? mensajeError(fallo)
+          : fallo.message;
 
       setError(
         typeof detalle === "string" && detalle
           ? detalle
-          : "No se pudo conectar con el asistente."
+          : "No se pudo conectar con el asistente"
       );
 
+      // Recupera la consulta para que el usuario pueda volver a enviarla.
       setTexto(consulta);
-
-      setMensajes(actuales => {
-        const ultimo = actuales[actuales.length - 1];
-
-        if (
-          ultimo?.role === "user" &&
-          ultimo.content === consulta
-        ) {
-          return actuales.slice(0, -1);
-        }
-
-        return actuales;
-      });
+      setMensajes((actuales) =>
+        actuales.filter((mensaje) => mensaje !== mensajeUsuario)
+      );
     } finally {
       bloqueo.current = false;
       setOcupado(false);
@@ -127,11 +147,16 @@ export default function ChatbotSolar() {
   }
 
   return (
+<<<<<<< HEAD
     <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
+=======
+    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end sm:bottom-6 sm:right-6">
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
       {abierto && (
         <section
           id="chat-asistente-solar"
           aria-label="Chat con el asistente solar"
+<<<<<<< HEAD
           className="w-[calc(100vw-2rem)] sm:w-96 max-h-[80dvh] bg-white/95 backdrop-blur-xl border border-[#00B4D8]/30 rounded-2xl sm:rounded-3xl shadow-[0_20px_50px_rgba(9,32,63,0.35)] mb-3 sm:mb-4 overflow-hidden flex flex-col transition-all duration-300"
         >
           {/* Cabecera con el degradado de Anglo Electric */}
@@ -163,12 +188,22 @@ export default function ChatbotSolar() {
                 </span>
               </div>
             </div>
+=======
+          className="mb-3 flex max-h-[80dvh] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#00B4D8]/30 bg-white shadow-2xl sm:w-96"
+        >
+          <header className="flex items-center justify-between gap-3 bg-linear-to-r from-[#09203F] to-[#007C99] px-5 py-4 text-white">
+            <h2 className="font-bold">Asistente Solar</h2>
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
 
             <button
               type="button"
               onClick={() => setAbierto(false)}
               aria-label="Cerrar el chat"
+<<<<<<< HEAD
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#00fc82] text-white hover:text-[#0F2547] flex items-center justify-center transition-colors cursor-pointer"
+=======
+              className="cursor-pointer rounded-lg px-2 py-1 text-sm font-medium hover:bg-white/20"
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -189,13 +224,20 @@ export default function ChatbotSolar() {
 
           {/* Historial de mensajes */}
           <div
+<<<<<<< HEAD
             ref={contenedorMensajesRef}
             className="max-h-[50dvh] sm:max-h-96 min-h-48 sm:min-h-64 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50/80"
+=======
+            ref={historialRef}
+            role="log"
+            aria-label="Conversación"
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
             aria-live="polite"
-            aria-busy={ocupado}
+            className="flex min-h-48 max-h-[50dvh] flex-col gap-3 overflow-y-auto bg-slate-50 p-4 sm:max-h-96"
           >
             {mensajes.map((mensaje, indice) => {
               const esUsuario = mensaje.role === "user";
+<<<<<<< HEAD
               return (
                 <article
                   key={indice}
@@ -258,10 +300,39 @@ export default function ChatbotSolar() {
                     )}
                   </div>
                 </article>
+=======
+
+              return (
+                <div
+                  key={indice}
+                  className={`flex flex-col ${
+                    esUsuario ? "items-end" : "items-start"
+                  }`}
+                >
+                  <span className="mb-1 text-xs text-slate-500">
+                    {esUsuario ? "Tú" : "Asistente Solar"}
+                  </span>
+
+                  <p
+                    className={`max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2 text-sm leading-relaxed ${
+                      esUsuario
+                        ? "bg-[#0F2547] text-white"
+                        : "border border-slate-200 bg-white text-[#0F2547]"
+                    }`}
+                  >
+                    {esUsuario ? (
+                      mensaje.content
+                    ) : (
+                      <TextoAsistente texto={mensaje.content} />
+                    )}
+                  </p>
+                </div>
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
               );
             })}
 
             {ocupado && (
+<<<<<<< HEAD
               <div
                 role="status"
                 className="inline-flex items-center gap-2 bg-white border border-gray-200/80 text-[#0F2547] px-4 py-2.5 rounded-2xl rounded-tl-xs shadow-xs text-xs font-semibold"
@@ -271,6 +342,11 @@ export default function ChatbotSolar() {
                 <span className="w-2 h-2 rounded-full bg-[#09203F] animate-bounce delay-300"></span>
                 <span className="ml-1 text-gray-500">Consultando…</span>
               </div>
+=======
+              <p role="status" className="text-sm text-slate-500">
+                Consultando
+              </p>
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
             )}
 
             {error && (
@@ -286,24 +362,37 @@ export default function ChatbotSolar() {
           {/* Barra de envío */}
           <form
             onSubmit={enviar}
+<<<<<<< HEAD
             className="p-3.5 bg-white flex items-center gap-2 border-t border-gray-100"
+=======
+            className="flex gap-2 border-t border-slate-200 bg-white p-3"
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
           >
             <input
               type="text"
               aria-label="Mensaje para el asistente"
-              required
+              placeholder="Escriba su consulta"
+              autoComplete="off"
               maxLength={2000}
               value={texto}
+              onChange={(evento) =>
+                setTexto(sanitizeText(evento.target.value, 2000))
+              }
               disabled={ocupado}
+<<<<<<< HEAD
               onChange={e => setTexto(sanitizeText(e.target.value, 2000))}
               className="border border-gray-200 focus:border-[#00B4D8] focus:outline-none rounded-xl px-3.5 py-2.5 text-sm min-w-0 flex-1 bg-slate-50/70 text-[#0F2547] placeholder:text-gray-400 disabled:bg-gray-100 transition-colors"
               placeholder="Escribe tu consulta solar..."
               autoComplete="off"
+=======
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0F2547] outline-none focus:border-[#007C99]"
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
             />
 
             <button
               type="submit"
               disabled={ocupado || !texto.trim()}
+<<<<<<< HEAD
               aria-label="Enviar mensaje"
               className="bg-[#0F2547] text-white hover:bg-[#00fc82] hover:text-[#0F2547] rounded-xl px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 disabled:pointer-events-none cursor-pointer shadow-sm"
             >
@@ -322,6 +411,11 @@ export default function ChatbotSolar() {
                   d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5"
                 />
               </svg>
+=======
+              className="cursor-pointer rounded-xl bg-[#0F2547] px-4 py-2 text-sm font-bold text-white disabled:cursor-default disabled:opacity-40"
+            >
+              Enviar
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
             </button>
           </form>
         </section>
@@ -330,9 +424,9 @@ export default function ChatbotSolar() {
       {/* Botón flotante */}
       <button
         type="button"
-        onClick={() => setAbierto(valor => !valor)}
         aria-expanded={abierto}
         aria-controls="chat-asistente-solar"
+<<<<<<< HEAD
         className="group bg-[#0A1A33] hover:bg-[#0F2547] text-white rounded-full pl-2.5 pr-5 py-2 shadow-lg border border-white/10 hover:border-[#00fc82] flex items-center gap-3 transition-all duration-200 cursor-pointer"
       >
         <span className="w-9 h-9 rounded-full bg-[#00fc82] text-[#0A1A33] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -371,6 +465,12 @@ export default function ChatbotSolar() {
         <span className="font-bold text-sm tracking-wide">
           {abierto ? "Ocultar asistente" : "Asistente Solar"}
         </span>
+=======
+        onClick={() => setAbierto((actual) => !actual)}
+        className="cursor-pointer rounded-full bg-[#0F2547] px-5 py-3 font-bold text-white shadow-lg hover:bg-[#17416E]"
+      >
+        {abierto ? "Cerrar chat" : "Asistente solar"}
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
       </button>
     </div>
   );

@@ -1,8 +1,9 @@
 import PanelGestionSolar from "@/src/components/PanelGestionSolar";
 
 export const metadata = {
-  title: "Cotizador Solar con IA | Anglo Electric",
-  description: "Calcula en segundos el kit solar óptimo para tu propiedad con Inteligencia Artificial.",
+  title: "Cotizador Solar | Anglo Electric",
+  description:
+    "Obtén una recomendación de kit solar según los datos de tu propiedad.",
 };
 
 export default function CotizadorPage() {

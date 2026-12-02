@@ -23,12 +23,14 @@ function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
   const { totalItems, isCartOpen, setIsCartOpen, montado } = useCart();
+
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   const getNavLinkClass = (href) => {
     let isActive = false;
+
     if (href === "/") {
       isActive = pathname === "/";
     } else if (href === "/catalogo") {
@@ -47,20 +49,20 @@ function Navbar() {
   useEffect(() => {
     const checkAuth = () => {
       const token = localStorage.getItem("token");
+
       if (token) {
         setIsLoggedIn(true);
+
         try {
-          const base64Url = token.split('.')[1];
-          let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+          const base64Url = token.split(".")[1];
+          let base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+
           while (base64.length % 4) {
-            base64 += '=';
+            base64 += "=";
           }
+
           const payload = JSON.parse(window.atob(base64));
-          if (payload.rol_id === 1) {
-            setIsAdmin(true);
-          } else {
-            setIsAdmin(false);
-          }
+          setIsAdmin(payload.rol_id === 1);
         } catch (e) {
           console.error("Error validando token en Navbar:", e);
         }
@@ -118,6 +120,7 @@ function Navbar() {
                 />
               </svg>
             </div>
+
             <ul
               tabIndex={0}
               className="menu menu-sm dropdown-content bg-[#0F2547] text-white rounded-box z-50 mt-3 w-56 p-2 shadow-xl border border-white/10"
@@ -135,6 +138,14 @@ function Navbar() {
               <li>
                 <Link className={getNavLinkClass("/cotizador")} href="/cotizador" onClick={cerrarDropdown}>
                   Cotizador
+<<<<<<< HEAD
+                </Link>
+              </li>
+              <li>
+                <Link className={getNavLinkClass("/agenda")} href="/agenda" onClick={cerrarDropdown}>
+                  Agenda
+=======
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
                 </Link>
               </li>
               <li>
@@ -142,12 +153,24 @@ function Navbar() {
                   Agenda
                 </Link>
               </li>
+
               {isAdmin && (
                 <li>
+<<<<<<< HEAD
                   <Link 
                     href="/admin" 
                     onClick={cerrarDropdown}
                     className={pathname.startsWith("/admin") ? "text-[#00fc82] font-bold" : "text-white hover:text-[#00fc82] font-medium"}
+=======
+                  <Link
+                    href="/admin"
+                    onClick={cerrarDropdown}
+                    className={
+                      pathname.startsWith("/admin")
+                        ? "text-[#00fc82] font-bold"
+                        : "text-white hover:text-[#00fc82] font-medium"
+                    }
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
                   >
                     Panel Admin
                   </Link>
@@ -184,6 +207,14 @@ function Navbar() {
             <li>
               <Link className={getNavLinkClass("/cotizador")} href="/cotizador">
                 Cotizador
+<<<<<<< HEAD
+              </Link>
+            </li>
+            <li>
+              <Link className={getNavLinkClass("/agenda")} href="/agenda">
+                Agenda
+=======
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
               </Link>
             </li>
             <li>
@@ -191,10 +222,16 @@ function Navbar() {
                 Agenda
               </Link>
             </li>
+
             {isAdmin && (
               <li className="ml-2">
+<<<<<<< HEAD
                 <Link 
                   href="/admin" 
+=======
+                <Link
+                  href="/admin"
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
                   className={
                     pathname.startsWith("/admin")
                       ? "bg-[#00fc82] text-[#0A1A33] px-3 py-2 rounded-lg font-bold border border-[#00fc82] transition-all"
@@ -221,11 +258,13 @@ function Navbar() {
                   U
                 </div>
               </div>
+
               <ul
                 tabIndex={0}
                 className="dropdown-content menu bg-white text-gray-800 rounded-xl z-50 mt-3 w-48 p-1.5 shadow-xl border border-slate-200"
               >
                 <li>
+<<<<<<< HEAD
                   <Link href="/perfil" onClick={cerrarDropdown} className="hover:bg-slate-50 font-medium">Mi Perfil</Link>
                 </li>
                 <li>
@@ -234,6 +273,23 @@ function Navbar() {
                 <li className="mt-1 pt-1 border-t border-slate-100">
                   <button 
                     onClick={() => { cerrarDropdown(); handleLogout(); }}
+=======
+                  <Link href="/perfil" onClick={cerrarDropdown} className="hover:bg-slate-50 font-medium">
+                    Mi Perfil
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/mis-pedidos" onClick={cerrarDropdown} className="hover:bg-slate-50 font-medium">
+                    Mis Compras
+                  </Link>
+                </li>
+                <li className="mt-1 pt-1 border-t border-slate-100">
+                  <button
+                    onClick={() => {
+                      cerrarDropdown();
+                      handleLogout();
+                    }}
+>>>>>>> 4471dcc (Mejora el chatbot y actualiza los textos del cotizador solar)
                     className="text-red-500 hover:bg-red-50 hover:text-red-600 font-bold"
                   >
                     Cerrar Sesión
@@ -242,8 +298,8 @@ function Navbar() {
               </ul>
             </div>
           ) : (
-            <div 
-              className={navIconClass} 
+            <div
+              className={navIconClass}
               aria-label="Iniciar Sesión"
               onClick={() => setIsAuthOpen(true)}
             >
@@ -251,9 +307,8 @@ function Navbar() {
             </div>
           )}
 
-          {/* Icono del Carrito con Badge y onClick */}
-          <div 
-            className={navIconClass} 
+          <div
+            className={navIconClass}
             aria-label="Abrir carrito"
             onClick={() => setIsCartOpen(true)}
           >
