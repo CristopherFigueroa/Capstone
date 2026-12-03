@@ -1,224 +1,454 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { 
-  FiFileText, 
-  FiSearch, 
-  FiCheckCircle
-} from "react-icons/fi";
-import useAutoRefresh from "@/src/hooks/useAutoRefresh";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cotizacionService } from "@/src/services/api";
 import { formatearMoneda } from "@/src/utils/formatters";
-import { sanitizeSearch } from "@/src/utils/validations";
-import Paginacion from "@/src/components/Paginacion";
 
 const POR_PAGINA = 10;
+
+const EVALUACION = {
+  perfiles: 4846,
+  casosPrueba: 970,
+  aciertos: 881,
+  f1Macro: 0.9093407846237014,
+};
+
+const ESTADOS = [
+  { valor: "pendiente", nombre: "Pendiente" },
+  { valor: "contactado", nombre: "Contactado" },
+  { valor: "aprobada", nombre: "Aprobada" },
+  { valor: "rechazada", nombre: "Rechazada" },
+];
+
+const COLOR_ESTADO = {
+  pendiente: "border-amber-200 bg-amber-50 text-amber-800",
+  contactado: "border-blue-200 bg-blue-50 text-blue-800",
+  aprobada: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  rechazada: "border-red-200 bg-red-50 text-red-800",
+};
+
+const formatoCantidad = new Intl.NumberFormat("es-CL", {
+  useGrouping: "always",
+});
+
+const formatoPorcentaje = new Intl.NumberFormat("es-CL", {
+  style: "percent",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function EvaluacionCotizador() {
+  const indicadores = [
+    {
+      nombre: "Total de perfiles simulados",
+      valor: formatoCantidad.format(EVALUACION.perfiles),
+      detalle:
+        "Cada perfil representa un escenario de consumo eléctrico utilizado para evaluar qué potencia solar recomendar.",
+    },
+    {
+      nombre: "Exactitud",
+      valor: formatoPorcentaje.format(
+        EVALUACION.aciertos / EVALUACION.casosPrueba
+      ),
+      detalle:
+        "Porcentaje de perfiles de prueba para los que la potencia recomendada coincidió con la potencia esperada.",
+    },
+    {
+      nombre: "F1 macro",
+      valor: formatoPorcentaje.format(EVALUACION.f1Macro),
+      detalle:
+        "Resume la precisión y la sensibilidad del modelo y asigna el mismo peso a cada una de las cinco categorías de potencia.",
+    },
+  ];
+
+  return (
+    <section
+      aria-labelledby="titulo-evaluacion"
+      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+    >
+      <h2 id="titulo-evaluacion" className="text-lg font-bold text-[#0F2547]">
+        Evaluación del cotizador solar
+      </h2>
+
+      <p className="mt-1 text-sm text-slate-600">
+        Resultados de la recomendación de potencia solar en perfiles de
+        consumo simulados.
+      </p>
+
+      <dl className="mt-5 grid gap-3 md:grid-cols-3">
+        {indicadores.map((indicador) => (
+          <div
+            key={indicador.nombre}
+            className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+          >
+            <dt className="text-sm font-semibold text-slate-600">
+              {indicador.nombre}
+            </dt>
+
+            <dd className="mt-2 text-3xl font-bold tabular-nums text-[#0F2547]">
+              {indicador.valor}
+            </dd>
+
+            <dd className="mt-2 text-xs leading-5 text-slate-600">
+              {indicador.detalle}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 export default function AdminCotizacionesPage() {
   const [cotizaciones, setCotizaciones] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
-  const [filtroBusqueda, setFiltroBusqueda] = useState("");
+  const [guardandoId, setGuardandoId] = useState(null);
+
+  const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("todos");
   const [pagina, setPagina] = useState(1);
-  const [mensajeExito, setMensajeExito] = useState("");
 
-  const cargarCotizaciones = useCallback(async (silencioso = false) => {
-    if (!silencioso) setCargando(true);
+  const [errorCarga, setErrorCarga] = useState("");
+  const [errorEstado, setErrorEstado] = useState("");
+  const [aviso, setAviso] = useState("");
+
+  const versionCarga = useRef(0);
+  const cambioEnCurso = useRef(false);
+
+  const cargarCotizaciones = useCallback(async () => {
+    if (cambioEnCurso.current) return;
+
+    const version = ++versionCarga.current;
     setActualizando(true);
 
     try {
-      const data = await cotizacionService.getAll();
-      if (Array.isArray(data)) {
-        setCotizaciones(data);
+      const datos = await cotizacionService.getAll();
+
+      if (version !== versionCarga.current) return;
+
+      if (!Array.isArray(datos)) {
+        throw new Error("Respuesta de cotizaciones inválida");
       }
-    } catch (err) {
-      console.error("Error cargando cotizaciones:", err);
+
+      setCotizaciones(datos);
+      setErrorCarga("");
+    } catch {
+      if (version === versionCarga.current) {
+        setErrorCarga(
+          "No se pudieron cargar las cotizaciones. Comprueba tu conexión y pulsa Actualizar."
+        );
+      }
     } finally {
-      setCargando(false);
-      setActualizando(false);
+      if (version === versionCarga.current) {
+        setCargando(false);
+        setActualizando(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    cargarCotizaciones(false);
+    cargarCotizaciones();
+
+    function actualizarSiVisible() {
+      if (document.visibilityState === "visible") {
+        cargarCotizaciones();
+      }
+    }
+
+    const intervalo = window.setInterval(actualizarSiVisible, 30000);
+
+    document.addEventListener("visibilitychange", actualizarSiVisible);
+    window.addEventListener("focus", actualizarSiVisible);
+
+    return () => {
+      versionCarga.current += 1;
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", actualizarSiVisible);
+      window.removeEventListener("focus", actualizarSiVisible);
+    };
   }, [cargarCotizaciones]);
 
-  useAutoRefresh(() => cargarCotizaciones(true), 30000);
+  async function cambiarEstado(id, nuevoEstado) {
+    if (cambioEnCurso.current) return;
 
-  const handleCambiarEstado = async (id, nuevoEstado) => {
+    cambioEnCurso.current = true;
+    versionCarga.current += 1;
+
+    setActualizando(false);
+    setGuardandoId(id);
+    setErrorEstado("");
+    setAviso("");
+
     try {
       await cotizacionService.updateEstado(id, nuevoEstado);
-      setCotizaciones((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, estado: nuevoEstado } : c))
+
+      setCotizaciones((actuales) =>
+        actuales.map((cotizacion) =>
+          cotizacion.id === id
+            ? { ...cotizacion, estado: nuevoEstado }
+            : cotizacion
+        )
       );
-      setMensajeExito(`Estado de la cotización COT-${id} actualizado a "${nuevoEstado}".`);
-      setTimeout(() => setMensajeExito(""), 3500);
-    } catch (err) {
-      console.error("Error actualizando estado de cotización:", err);
+
+      setAviso(`Se actualizó el estado de la cotización COT-${id}.`);
+    } catch {
+      setErrorEstado(
+        `No se pudo guardar el estado de COT-${id}. Actualiza la lista para comprobarlo.`
+      );
+    } finally {
+      cambioEnCurso.current = false;
+      setGuardandoId(null);
     }
-  };
+  }
 
-  const cotizacionesFiltradas = useMemo(() => {
-    return cotizaciones.filter((c) => {
-      const busquedaLimpia = filtroBusqueda.toLowerCase().trim();
-      const coincide =
-        !busquedaLimpia ||
-        (c.comuna && c.comuna.toLowerCase().includes(busquedaLimpia)) ||
-        String(c.id).includes(busquedaLimpia);
+  const filtradas = useMemo(() => {
+    const texto = busqueda.trim().toLocaleLowerCase("es-CL");
 
-      if (!coincide) return false;
-      if (filtroEstado !== "todos" && c.estado !== filtroEstado) return false;
-      return true;
+    return cotizaciones.filter((cotizacion) => {
+      const estado = cotizacion.estado || "pendiente";
+      const comuna = (cotizacion.comuna || "").toLocaleLowerCase("es-CL");
+      const identificador = `cot-${cotizacion.id}`.toLowerCase();
+
+      const coincideEstado =
+        filtroEstado === "todos" || estado === filtroEstado;
+
+      const coincideTexto =
+        !texto || comuna.includes(texto) || identificador.includes(texto);
+
+      return coincideEstado && coincideTexto;
     });
-  }, [cotizaciones, filtroBusqueda, filtroEstado]);
+  }, [cotizaciones, busqueda, filtroEstado]);
 
-  const paginaSegura = Math.min(pagina, Math.max(1, Math.ceil(cotizacionesFiltradas.length / POR_PAGINA)));
-  const cotizacionesPaginadas = cotizacionesFiltradas.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
+  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const inicio = (paginaActual - 1) * POR_PAGINA;
+  const visibles = filtradas.slice(inicio, inicio + POR_PAGINA);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 w-full">
-      
-      {/* Cabecera */}
-      <div className="pb-4 border-b border-slate-200">
-        <h1 className="text-2xl font-bold text-[#0F2547] tracking-tight">
+    <main className="mx-auto w-full max-w-7xl space-y-6 pb-12">
+      <header className="border-b border-slate-200 pb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F2547]">
           Solicitudes y cotizaciones
         </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Proyectos fotovoltaicos estimados por clientes en el cotizador
-        </p>
-      </div>
+      </header>
 
-      {mensajeExito && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl text-xs font-semibold flex items-center gap-2">
-          <FiCheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{mensajeExito}</span>
-        </div>
-      )}
+      <EvaluacionCotizador />
 
-      {/* Tabla con Buscador y Filtros */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
-        
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
+      <section
+        aria-labelledby="titulo-cotizaciones"
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-base sm:text-lg font-black text-[#0F2547]">
-              Cotizaciones Registradas ({cotizaciones.length})
+            <h2
+              id="titulo-cotizaciones"
+              className="text-lg font-bold text-[#0F2547]"
+            >
+              Cotizaciones registradas
+              {!cargando && !errorCarga && ` (${cotizaciones.length})`}
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Haz clic en el selector de cada orden para cambiar su estado comercial.
+
+            <p className="mt-1 text-sm text-slate-600">
+              Revisa las solicitudes de los clientes y actualiza su estado comercial.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-            {/* Buscador */}
-            <div className="relative w-full sm:w-64">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                value={filtroBusqueda}
-                onChange={(e) => setFiltroBusqueda(sanitizeSearch(e.target.value))}
-                placeholder="Buscar por comuna o ID..."
-                className="input input-sm w-full pl-9 bg-gray-50 border-gray-200 text-xs rounded-xl focus:border-[#0F2547]"
-              />
-            </div>
-
-            {/* Filtro por estado */}
-            <select
-              value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="select select-sm bg-gray-50 border-gray-200 text-xs rounded-xl font-medium w-full sm:w-auto"
-            >
-              <option value="todos">Todos los Estados</option>
-              <option value="pendiente">Pendiente</option>
-              <option value="contactado">Contactado</option>
-              <option value="aprobada">Aprobada</option>
-              <option value="rechazada">Rechazada</option>
-            </select>
-          </div>
+          <button
+            type="button"
+            onClick={cargarCotizaciones}
+            disabled={actualizando || guardandoId !== null}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-[#0F2547] hover:bg-slate-50 disabled:opacity-50"
+          >
+            {actualizando ? "Actualizando…" : "Actualizar"}
+          </button>
         </div>
 
-        {/* Tabla */}
-        <div className="overflow-x-auto rounded-xl border border-gray-100">
-          <table className="table w-full min-w-162.5 text-left text-xs">
-            <thead>
-              <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-600 uppercase text-[10px] tracking-wider font-extrabold">
-                <th className="py-3 px-4">ID Cotización</th>
-                <th className="py-3 px-4">Comuna</th>
-                <th className="py-3 px-4">Consumo Mensual</th>
-                <th className="py-3 px-4">Presupuesto</th>
-                <th className="py-3 px-4">Fecha</th>
-                <th className="py-3 px-4 text-center">Estado Comercial</th>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold text-slate-700">
+            Buscar por comuna o ID
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(evento) => {
+                setBusqueda(evento.target.value);
+                setPagina(1);
+              }}
+              placeholder="Ejemplo: Concón o COT-12"
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+            />
+          </label>
+
+          <label className="text-sm font-semibold text-slate-700">
+            Estado comercial
+            <select
+              value={filtroEstado}
+              onChange={(evento) => {
+                setFiltroEstado(evento.target.value);
+                setPagina(1);
+              }}
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+            >
+              <option value="todos">Todos los estados</option>
+              {ESTADOS.map((estado) => (
+                <option key={estado.valor} value={estado.valor}>
+                  {estado.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {errorCarga && (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            {errorCarga}
+          </p>
+        )}
+
+        {errorEstado && (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            {errorEstado}
+          </p>
+        )}
+
+        {aviso && (
+          <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+            {aviso}
+          </p>
+        )}
+
+        <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[700px] text-left text-sm">
+            <caption className="sr-only">
+              Solicitudes de cotización de los clientes
+            </caption>
+
+            <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+              <tr>
+                <th scope="col" className="px-4 py-3">ID</th>
+                <th scope="col" className="px-4 py-3">Comuna</th>
+                <th scope="col" className="px-4 py-3">Consumo mensual</th>
+                <th scope="col" className="px-4 py-3">Presupuesto</th>
+                <th scope="col" className="px-4 py-3">Fecha</th>
+                <th scope="col" className="px-4 py-3">Estado comercial</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+
+            <tbody className="divide-y divide-slate-100">
               {cargando ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-gray-600">
-                    Cargando cotizaciones desde el servidor...
+                  <td colSpan={6} className="p-6 text-center text-slate-600">
+                    Cargando cotizaciones…
                   </td>
                 </tr>
-              ) : cotizacionesFiltradas.length === 0 ? (
+              ) : visibles.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-gray-600">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <FiFileText className="w-8 h-8 text-gray-300" />
-                      <span className="font-bold text-gray-700 text-sm">
-                        No hay cotizaciones registradas
-                      </span>
-                      <span className="text-xs text-gray-400 max-w-sm">
-                        Las cotizaciones generadas por usuarios en el cotizador IA aparecerán aquí de forma inmediata.
-                      </span>
-                    </div>
+                  <td colSpan={6} className="p-6 text-center text-slate-600">
+                    {errorCarga
+                      ? "No se pudo obtener la lista."
+                      : cotizaciones.length === 0
+                        ? "Aún no hay cotizaciones registradas."
+                        : "No hay cotizaciones que coincidan con los filtros."}
                   </td>
                 </tr>
               ) : (
-                cotizacionesPaginadas.map((c) => (
-                  <tr key={c.id} className="hover:bg-gray-50/60 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#0F2547]">
-                      COT-{c.id}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-gray-800">
-                      {c.comuna || "No especificada"}
-                    </td>
-                    <td className="py-3.5 px-4 text-gray-700 font-semibold">
-                      {c.consumo_kwh_mensual ? `${c.consumo_kwh_mensual} kWh/mes` : "No indicado"}
-                    </td>
-                    <td className="py-3.5 px-4 text-gray-700 font-bold">
-                      {c.presupuesto_estimado ? formatearMoneda(c.presupuesto_estimado) : "A convenir"}
-                    </td>
-                    <td className="py-3.5 px-4 text-gray-500 whitespace-nowrap">
-                      {c.fecha_solicitud ? new Date(c.fecha_solicitud).toLocaleDateString("es-CL") : "Reciente"}
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <select
-                        value={c.estado || "pendiente"}
-                        onChange={(e) => handleCambiarEstado(c.id, e.target.value)}
-                        className={`w-32 px-2 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider text-center border cursor-pointer focus:outline-none ${
-                          c.estado === "aprobada"
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                            : c.estado === "contactado"
-                            ? "bg-blue-50 text-blue-800 border-blue-200"
-                            : c.estado === "rechazada"
-                            ? "bg-red-50 text-red-800 border-red-200"
-                            : "bg-amber-50 text-amber-800 border-amber-200"
-                        }`}
+                visibles.map((cotizacion) => {
+                  const estadoActual = cotizacion.estado || "pendiente";
+                  const estadoConocido = ESTADOS.some(
+                    (estado) => estado.valor === estadoActual
+                  );
+
+                  return (
+                    <tr key={cotizacion.id} className="hover:bg-slate-50">
+                      <th
+                        scope="row"
+                        className="whitespace-nowrap px-4 py-3 font-semibold text-[#0F2547]"
                       >
-                        <option value="pendiente" className="bg-white text-slate-800 font-medium">Pendiente</option>
-                        <option value="contactado" className="bg-white text-slate-800 font-medium">Contactado</option>
-                        <option value="aprobada" className="bg-white text-slate-800 font-medium">Aprobada</option>
-                        <option value="rechazada" className="bg-white text-slate-800 font-medium">Rechazada</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))
+                        COT-{cotizacion.id}
+                      </th>
+
+                      <td className="px-4 py-3">
+                        {cotizacion.comuna || "No especificada"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {cotizacion.consumo_kwh_mensual != null
+                          ? `${cotizacion.consumo_kwh_mensual} kWh/mes`
+                          : "No indicado"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {cotizacion.presupuesto_estimado != null
+                          ? formatearMoneda(cotizacion.presupuesto_estimado)
+                          : "A convenir"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {cotizacion.fecha_solicitud
+                          ? new Date(cotizacion.fecha_solicitud).toLocaleDateString("es-CL")
+                          : "Sin fecha"}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <select
+                          aria-label={`Estado de la cotización COT-${cotizacion.id}`}
+                          value={estadoActual}
+                          disabled={guardandoId !== null}
+                          onChange={(evento) =>
+                            cambiarEstado(cotizacion.id, evento.target.value)
+                          }
+                          className={`rounded-lg border px-2 py-1 text-xs font-semibold disabled:opacity-60 ${
+                            COLOR_ESTADO[estadoActual] || "border-slate-200 bg-slate-50"
+                          }`}
+                        >
+                          {!estadoConocido && (
+                            <option value={estadoActual}>{estadoActual}</option>
+                          )}
+
+                          {ESTADOS.map((estado) => (
+                            <option key={estado.valor} value={estado.valor}>
+                              {estado.nombre}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
-        <Paginacion total={cotizacionesFiltradas.length} pagina={paginaSegura} porPagina={POR_PAGINA} onChange={setPagina} />
-      </div>
 
-    </div>
+        {totalPaginas > 1 && (
+          <nav
+            aria-label="Páginas de cotizaciones"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm"
+          >
+            <button
+              type="button"
+              disabled={paginaActual === 1}
+              onClick={() => setPagina(paginaActual - 1)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-40"
+            >
+              Anterior
+            </button>
+
+            <span className="text-slate-600">
+              Página {paginaActual} de {totalPaginas}
+            </span>
+
+            <button
+              type="button"
+              disabled={paginaActual === totalPaginas}
+              onClick={() => setPagina(paginaActual + 1)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-40"
+            >
+              Siguiente
+            </button>
+          </nav>
+        )}
+      </section>
+    </main>
   );
 }
-

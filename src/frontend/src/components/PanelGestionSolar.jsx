@@ -438,12 +438,6 @@ export default function PanelGestionSolar({
             <h1 className="text-2xl md:text-3xl font-bold text-[#0F2547]">
               Cotizador solar
             </h1>
-
-            <p className="mt-1 text-sm md:text-base text-gray-600">
-              Prototipo con datos simulados. HSP es un supuesto
-              editable; no se calcula desde tu comuna.
-              Requiere revisión técnica.
-            </p>
           </div>
 
           {!perfil && (
